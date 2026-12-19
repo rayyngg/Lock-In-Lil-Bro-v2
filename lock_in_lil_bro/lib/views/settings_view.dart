@@ -59,23 +59,24 @@ class _SettingsViewState extends State<SettingsView> {
 
     if (profile == null) return;
 
-    final controller = TextEditingController(text: profile.username);
+    var draft = profile.username;
 
     final newUsername = await showDialog<String>(
       context: context,
       builder: (context) {
         return AlertDialog(
           title: const Text('Edit username'),
-          content: TextField(
-            controller: controller,
+          content: TextFormField(
+            initialValue: draft,
+            onChanged: (value) => draft = value,
             autofocus: true,
             textInputAction: TextInputAction.done,
             decoration: const InputDecoration(
               labelText: 'Username',
               border: OutlineInputBorder(),
             ),
-            onSubmitted: (_) {
-              Navigator.of(context).pop(controller.text.trim());
+            onFieldSubmitted: (value) {
+              Navigator.of(context).pop(value.trim());
             },
           ),
           actions: [
@@ -87,7 +88,7 @@ class _SettingsViewState extends State<SettingsView> {
             ),
             FilledButton(
               onPressed: () {
-                Navigator.of(context).pop(controller.text.trim());
+                Navigator.of(context).pop(draft.trim());
               },
               child: const Text('Save'),
             ),
@@ -95,8 +96,6 @@ class _SettingsViewState extends State<SettingsView> {
         );
       },
     );
-
-    controller.dispose();
 
     if (newUsername == null || newUsername.trim().isEmpty) {
       return;

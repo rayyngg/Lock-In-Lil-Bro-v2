@@ -17,7 +17,17 @@ void main() {
       addTearDown(() => Supabase.instance.dispose());
 
       Future<void> tap(Finder target) async {
-        await tester.ensureVisible(target);
+        expect(
+          target,
+          findsOneWidget,
+          reason: tester
+              .widgetList<Text>(find.byType(Text))
+              .map((w) => w.data)
+              .join(' | '),
+        );
+        if (target.hitTestable().evaluate().isEmpty) {
+          await tester.ensureVisible(target);
+        }
         await tester.pumpAndSettle();
         await tester.tap(target);
         await tester.pumpAndSettle();
@@ -30,9 +40,18 @@ void main() {
       await tester.enterText(fields.last, 'test-only');
       await tap(find.text('Log in'));
       expect(find.text('Your tasks'), findsOneWidget);
-      await tap(find.byIcon(Icons.add).first);
+      await tap(
+        find.descendant(
+          of: find
+              .ancestor(of: find.text('Add Task'), matching: find.byType(Row))
+              .first,
+          matching: find.byIcon(Icons.add),
+        ),
+      );
+      expect(find.text('Create new task'), findsOneWidget);
       await tester.enterText(fields.first, 'Study physics');
       await tester.enterText(fields.last, '2');
+      await tester.pumpAndSettle();
       await tap(find.text('Save task'));
       expect(server.tasks.single['estimated_minutes'], 120);
       expect(find.text('Study physics'), findsOneWidget);
@@ -44,7 +63,7 @@ void main() {
       expect(find.text('Study physics'), findsNothing);
       await tap(find.byTooltip('Settings'));
       expect(find.text(TestBackend.email), findsOneWidget);
-      await tap(find.text('Log out'));
+      await tap(find.byIcon(Icons.logout));
       await tap(find.widgetWithText(FilledButton, 'Log out'));
       expect(find.text('Log in'), findsOneWidget);
       expect(Supabase.instance.client.auth.currentUser, isNull);

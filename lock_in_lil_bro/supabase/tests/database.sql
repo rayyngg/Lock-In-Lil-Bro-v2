@@ -25,7 +25,7 @@ set local row_security = on;
 insert into auth.users values
   ('00000000-0000-4000-8000-000000000001'),
   ('00000000-0000-4000-8000-000000000002');
-insert into profiles (id, username) select id, 'Student' from auth.users;
+insert into profiles (id, username) select id, 'Student' || right(id::text, 1) from auth.users;
 insert into tasks (user_id, name, due_date, estimated_minutes)
   select id, 'Study', now() + interval '14 minutes 59 seconds', 30 from auth.users;
 

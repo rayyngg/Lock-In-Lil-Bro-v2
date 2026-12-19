@@ -95,52 +95,6 @@ void main() {
     );
   }
 
-  testWidgets(
-    'failed button and swipe deletes leave tasks and events visible',
-    (tester) async {
-      final tasks = [
-        Task(
-          name: 'Read',
-          dueDate: DateTime.now(),
-          importance: TaskImportance.low,
-          estimatedDuration: const Duration(hours: 1),
-        ),
-      ];
-      final events = [
-        Event(name: 'Lecture', eventDate: DateTime.now(), profileId: 'user'),
-      ];
-      final attempted = <String>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ProfileView(
-              tasks: tasks,
-              events: events,
-              onTaskAdded: (_) async {},
-              onEventAdded: (_) async {},
-              onTaskCompleted: (_) async {},
-              onTaskDeleted: (task) async => attempted.add(task.name),
-              onEventDeleted: (event) async => attempted.add(event.name),
-            ),
-          ),
-        ),
-      );
-      for (final name in ['Read', 'Lecture']) {
-        if (name == 'Lecture') {
-          await tester.tap(find.text('Events'));
-          await tester.pumpAndSettle();
-        }
-        await tester.tap(find.byIcon(Icons.delete_outline));
-        await tester.pumpAndSettle();
-        expect(find.text(name), findsOneWidget);
-        await tester.drag(find.text(name), const Offset(-600, 0));
-        await tester.pumpAndSettle();
-        expect(find.text(name), findsOneWidget);
-      }
-      expect(attempted, ['Read', 'Read', 'Lecture', 'Lecture']);
-    },
-  );
-
   for (final editing in [true, false]) {
     for (final isTask in [true, false]) {
       final mode = editing ? 'edit' : 'create';

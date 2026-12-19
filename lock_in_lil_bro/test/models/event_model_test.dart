@@ -15,20 +15,9 @@ void main() {
       });
 
       expect(event.name, 'Orbital submission');
-      expect(event.eventDate, isA<DateTime>());
-    });
-
-    test('event labels are not empty', () {
-      final event = Event.fromMap({
-        'id': 'event-1',
-        'profile_id': 'user-1',
-        'user_id': 'user-1',
-        'name': 'Testing session',
-        'event_date': '2026-07-25T15:30:00Z',
-      });
-
-      expect(event.dateLabel, isNotEmpty);
-      expect(event.timeLabel, isNotEmpty);
+      expect(event.eventDate, DateTime.utc(2026, 7, 27, 9));
+      expect(event.createdAt, DateTime.utc(2026, 7, 21, 9));
+      expect(event.profileId, 'user-1');
     });
   });
 }

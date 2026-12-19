@@ -11,7 +11,7 @@ globalThis.Deno = {
   env: { get: name => settings.get(name) },
   serve: fn => { handler = fn; },
 };
-let requests, answer, db, saved;
+let requests, answer, db, saved, user;
 const gateway = 'https://soclaas-api.comp.nus.edu.sg/v1';
 const sample = {
   title: 'Outline', description: 'Outline the project', due_date: '2026-09-02',
@@ -33,6 +33,7 @@ const input = {
 
 beforeEach(() => {
   requests = [];
+  user = { id: 'user' };
   settings.clear();
   settings.set('SOCLAAS_API_KEY', 'test-only');
   settings.set('SUPABASE_URL', 'https://example.invalid');
@@ -42,7 +43,7 @@ beforeEach(() => {
   saved = undefined;
   answer = JSON.stringify(plan);
   globalThis.fetch = async (url, init) => {
-    if (url === 'https://example.invalid/auth/v1/user') return Response.json({ id: 'user' });
+    if (url === 'https://example.invalid/auth/v1/user') return Response.json(user);
     requests.push({ url, init });
     if (url === gateway + '/models') return Response.json({ data: [
       { id: 'embedding', soclaas: { capabilities: ['embeddings'] } },
@@ -71,7 +72,7 @@ const hooks = registerHooks({
   },
 });
 globalThis.mockDb = {
-  auth: { getUser: async () => ({ data: { user: { id: 'user' } } }) },
+  auth: { getUser: async () => ({ data: { user } }) },
   from: table => ({
     select() { return this; }, eq() { return this; }, not() { return this; }, order() { return this; },
     limit: async () => ({ data: db[table] }),
@@ -226,4 +227,37 @@ test('focus averages and early and late minutes come from the saved metrics', as
   assert.deepEqual(saved.metrics.task_samples.map(task => task.minutes_after_deadline), [-120, 90]);
   assert.equal(saved.metrics.tasks.on_time_or_early_task_count, 1);
   assert.equal(saved.metrics.tasks.late_task_count, 1);
+});
+
+test('anonymous sessions cannot generate plans or access cached insights', async () => {
+  user.is_anonymous = true;
+  db.bro_productivity_insights = { activity_updated_at: '2026-09-01', insight };
+  for (const fn of [planner, insights]) {
+    assert.equal((await fn(post(input))).status, 403);
+  }
+  assert.equal(requests.length, 0);
+  assert.equal(saved, undefined);
+});
+
+test('new activity invalidates the cache and force refresh skips a valid cache', async () => {
+  answer = JSON.stringify(insight);
+  db.bro_productivity_insights = { activity_updated_at: '2026-09-01', insight };
+  db.user_activity_state = { activity_updated_at: '2026-09-02' };
+  const stale = await (await insights(post({}))).json();
+  assert.equal(stale.cached, false);
+  assert.equal(saved.activity_updated_at, db.user_activity_state.activity_updated_at);
+  db.bro_productivity_insights = saved;
+  const fresh = await (await insights(post({ force_refresh: true }))).json();
+  assert.equal(fresh.cached, false);
+  assert.equal(requests.filter(r => r.url.endsWith('/chat/completions')).length, 2);
+});
+
+test('missing required inputs and unsupported methods stop before planning', async () => {
+  for (const field of ['title', 'description', 'due_date']) {
+    const failure = await planner(post({ ...input, [field]: ' ' }));
+    assert.equal(failure.status, 400);
+    assert.deepEqual(await failure.json(), { error: 'Missing ' + field + '.' });
+  }
+  assert.equal((await planner(new Request('https://example.invalid/'))).status, 405);
+  assert.equal(requests.length, 0);
 });
