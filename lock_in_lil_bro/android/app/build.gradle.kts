@@ -20,6 +20,10 @@ android {
         applicationId = "com.example.lock_in_lil_bro"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // Install the offline QA build alongside the normal app.
+        if (providers.gradleProperty("offlineQa").orNull == "true") {
+            applicationIdSuffix = ".qa"
+        }
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

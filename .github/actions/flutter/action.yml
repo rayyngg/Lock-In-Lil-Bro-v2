@@ -1,0 +1,15 @@
+name: Prepare Flutter
+description: Install the pinned SDK and use only synthetic backend configuration.
+runs:
+  using: composite
+  steps:
+    - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+      with:
+        flutter-version: 3.44.0
+        channel: stable
+        cache: true
+    - shell: bash
+      working-directory: lock_in_lil_bro
+      run: |
+        printf '%s\n' 'SUPABASE_URL=https://fixture.invalid' 'SUPABASE_ANON_KEY=test-key' > .env
+        flutter pub get --enforce-lockfile

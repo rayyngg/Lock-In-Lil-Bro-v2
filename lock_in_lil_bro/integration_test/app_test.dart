@@ -1,0 +1,54 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'package:lock_in_lil_bro/main.dart';
+import '../test/support/test_backend.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'sign in, create and complete a task across tabs, then sign out',
+    (tester) async {
+      final server = TestBackend();
+      await server.initialize();
+      addTearDown(() => Supabase.instance.dispose());
+
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.first, TestBackend.email);
+      await tester.enterText(fields.last, 'test-only');
+      await tap(find.text('Log in'));
+      expect(find.text('Your tasks'), findsOneWidget);
+      await tap(find.byIcon(Icons.add).first);
+      await tester.enterText(fields.first, 'Study physics');
+      await tester.enterText(fields.last, '2');
+      await tap(find.text('Save task'));
+      expect(server.tasks.single['estimated_minutes'], 120);
+      expect(find.text('Study physics'), findsOneWidget);
+      await tap(find.text('Calendar'));
+      await tap(find.text('Study physics'));
+      await tap(find.text('Complete'));
+      expect(server.tasks.single['is_completed'], isTrue);
+      await tap(find.text('Profile'));
+      expect(find.text('Study physics'), findsNothing);
+      await tap(find.byTooltip('Settings'));
+      expect(find.text(TestBackend.email), findsOneWidget);
+      await tap(find.text('Log out'));
+      await tap(find.widgetWithText(FilledButton, 'Log out'));
+      expect(find.text('Log in'), findsOneWidget);
+      expect(Supabase.instance.client.auth.currentUser, isNull);
+      expect(server.unexpected, isEmpty);
+    },
+  );
+}

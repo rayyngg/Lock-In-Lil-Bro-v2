@@ -1,0 +1,193 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'package:lock_in_lil_bro/models/calendar_cosmetic.dart';
+import 'package:lock_in_lil_bro/models/event.dart';
+import 'package:lock_in_lil_bro/services/big_bro_ai_service.dart';
+import 'package:lock_in_lil_bro/services/big_bro_task_service.dart';
+import 'package:lock_in_lil_bro/services/bro_insight_service.dart';
+import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
+import 'package:lock_in_lil_bro/services/event_repository.dart';
+import 'package:lock_in_lil_bro/services/focus_session_repository.dart';
+import 'package:lock_in_lil_bro/services/task_repository.dart';
+import '../support/test_backend.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final server = TestBackend();
+  setUpAll(() async {
+    await server.initialize();
+    await server.signIn();
+  });
+  tearDownAll(() => Supabase.instance.dispose());
+  setUp(() {
+    server.requests.clear();
+    server.tasks.clear();
+    server.events.clear();
+    server.sessions.clear();
+    server.reject = null;
+  });
+  tearDown(() => expect(server.unexpected, isEmpty));
+
+  test(
+    'editing an event keeps the same local wall time as creating it',
+    () async {
+      final events = EventRepository();
+      final local = DateTime(2026, 12, 21, 1, 15);
+      final event = await events.addEvent(
+        Event(name: 'Lesson', eventDate: local, profileId: TestBackend.userId),
+      );
+      expect(event.eventDate, local);
+      final edited = await events.updateEventDetails(
+        eventId: event.id!,
+        name: 'Lecture',
+        eventDate: local,
+      );
+      expect(server.events.single['event_date'], '2026-12-21 01:15:00');
+      expect(edited.eventDate, local);
+      expect((await events.fetchEvents()).single.name, 'Lecture');
+      await events.deleteEvent(event.id!);
+      expect(server.events, isEmpty);
+    },
+  );
+
+  test(
+    'task queries are scoped and edits persist minutes and UTC deadlines',
+    () async {
+      final tasks = TaskRepository();
+      server.tasks.add({
+        'id': 't1',
+        'user_id': TestBackend.userId,
+        'is_completed': false,
+        'due_date': '2026-05-01T00:00:00Z',
+        'name': 'Math',
+      });
+      final task = (await tasks.fetchTasks()).single;
+      expect(
+        server.requests.single.url.queryParameters,
+        containsPair('user_id', 'eq.${TestBackend.userId}'),
+      );
+      expect(
+        server.requests.single.url.queryParameters,
+        containsPair('is_completed', 'eq.false'),
+      );
+      final date = DateTime(2027, 2, 3, 4, 15);
+      await tasks.updateTaskDetails(
+        taskId: task.id,
+        name: 'Biology',
+        dueDate: date,
+        importance: task.importance,
+        estimatedMinutes: 45,
+      );
+      final row = server.tasks.single;
+      expect(row['due_date'], date.toUtc().toIso8601String());
+      expect(row['estimated_minutes'], 45);
+      await tasks.deleteTask(task.id!);
+      expect(server.tasks, isEmpty);
+    },
+  );
+
+  test(
+    'focus lifecycle sends elapsed seconds and reads the completed session',
+    () async {
+      final repo = FocusSessionRepository();
+      final started = await repo.startSession();
+      expect(started.endedAt, isNull);
+      final result = await repo.endSessionAndAward(
+        sessionId: started.id,
+        duration: const Duration(seconds: 1799, milliseconds: 950),
+      );
+      expect(result.session.durationSeconds, 1799);
+      expect(result.session.endedAt, isNotNull);
+      expect((await repo.fetchSessions()).single.durationLabel, '29m 59s');
+    },
+  );
+
+  test(
+    'revision context is sent and accepted subtasks are saved in one batch',
+    () async {
+      final due = DateTime.now().add(const Duration(days: 3));
+      final plan = await BigBroAiService().generatePlan(
+        title: 'Physics',
+        description: 'Study',
+        importance: 'High',
+        dueDate: due,
+        revisionFeedback: '  Shorter  ',
+        previousPlan: {'plan_title': 'Old'},
+      );
+      final input = jsonDecode(server.requests.single.body);
+      expect(input['revision_feedback'], 'Shorter');
+      expect(input['previous_plan'], {'plan_title': 'Old'});
+      final steps = plan['subtasks'] as List;
+      steps.first['estimated_minutes'] = 1;
+      steps.last['estimated_minutes'] = 999;
+      await BigBroTaskService().insertGeneratedSubtasks(
+        subtasks: steps,
+        finalDueDate: due,
+      );
+      expect(server.requests.length, 2);
+      final rows = jsonDecode(server.requests.last.body) as List;
+      expect(rows.map((row) => row['estimated_minutes']), [5, 25, 240]);
+      expect(rows.first['name'], 'Read\n\nChapter one');
+      expect(rows.first['importance'], 'high');
+      expect(
+        DateTime.parse(rows.first['due_date']).toLocal(),
+        DateTime(due.year, due.month, due.day, 14, 30),
+      );
+    },
+  );
+
+  test('a malformed plan never inserts a partial batch', () async {
+    await expectLater(
+      BigBroTaskService().insertGeneratedSubtasks(
+        subtasks: [
+          {'title': 'valid', 'due_date': '2035-01-01'},
+          null,
+        ],
+        finalDueDate: DateTime.now().add(const Duration(days: 2)),
+      ),
+      throwsException,
+    );
+    expect(server.requests, isEmpty);
+  });
+
+  test('manual insight refresh bypasses the cached request', () async {
+    final service = BroInsightService();
+    expect((await service.fetchBroInsight())['cached'], isTrue);
+    expect(
+      (await service.fetchBroInsight(forceRefresh: true))['cached'],
+      isFalse,
+    );
+    expect(server.requests.map((r) => jsonDecode(r.body)['force_refresh']), [
+      false,
+      true,
+    ]);
+  });
+
+  test('insufficient credit never debits or equips the item', () async {
+    final item = CalendarCosmetic.byId('blue');
+    server.profile['credits'] = 499;
+    await expectLater(
+      CalendarCosmeticService.purchase(item),
+      throwsA(predicate((e) => e.toString().contains('1 more'))),
+    );
+    expect(server.requests.single.method, 'GET');
+    expect(await CalendarCosmeticService.loadOwned(), isNot(contains(item.id)));
+  });
+
+  test(
+    'buying a cosmetic twice charges once and equips the persisted choice',
+    () async {
+      final item = CalendarCosmetic.byId('red');
+      server.profile['credits'] = 600;
+      expect(await CalendarCosmeticService.purchase(item), 100);
+      expect(await CalendarCosmeticService.purchase(item), 100);
+      expect(await CalendarCosmeticService.loadEquipped(), item.id);
+      final debit = server.requests.where((r) => r.method == 'PATCH').single;
+      expect(debit.url.queryParameters['credits'], 'eq.600');
+      expect(debit.url.queryParameters['id'], 'eq.${TestBackend.userId}');
+    },
+  );
+}

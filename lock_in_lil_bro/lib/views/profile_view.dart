@@ -128,7 +128,12 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
     );
   }
 
-  Widget _dismissible(Object item, VoidCallback onDelete, Widget child) {
+  Widget _dismissible<T>(
+    T item,
+    List<T> items,
+    Future<void> Function(T) onDelete,
+    Widget child,
+  ) {
     return Dismissible(
       key: ObjectKey(item),
       direction: DismissDirection.endToStart,
@@ -138,7 +143,11 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
         color: Colors.red,
         child: const Icon(Icons.delete, color: Colors.white),
       ),
-      onDismissed: (_) => onDelete(),
+      // Only the parent removes an item after a successful database write.
+      confirmDismiss: (_) async {
+        await onDelete(item);
+        return !items.contains(item);
+      },
       child: child,
     );
   }
@@ -236,7 +245,8 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
                                     final task = sortedTasks[index];
                                     return _dismissible(
                                       task,
-                                      () => deleteTask(task),
+                                      widget.tasks,
+                                      deleteTask,
                                       taskTile(
                                         task,
                                         theme.textTheme.titleMedium,
@@ -276,7 +286,8 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
                                     final event = sortedEvents[index];
                                     return _dismissible(
                                       event,
-                                      () => deleteEvent(event),
+                                      widget.events,
+                                      deleteEvent,
                                       eventTile(
                                         event,
                                         theme.textTheme.titleMedium,

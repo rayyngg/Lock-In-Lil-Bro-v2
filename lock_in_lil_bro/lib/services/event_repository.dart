@@ -50,7 +50,7 @@ class EventRepository {
         .from('events')
         .update({
           'name': name,
-          'event_date': eventDate.toUtc().toIso8601String(),
+          'event_date': Event.databaseTimestamp(eventDate),
         })
         .eq('id', eventId)
         .eq('user_id', user.id)

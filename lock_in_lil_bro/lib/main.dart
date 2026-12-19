@@ -89,6 +89,7 @@ class _MyHomePageState extends State<MyHomePage> {
     try {
       final tasks = await _taskRepository.fetchTasks();
 
+      if (!mounted) return;
       setState(() {
         _tasks.clear();
         _tasks.addAll(tasks);
@@ -102,6 +103,7 @@ class _MyHomePageState extends State<MyHomePage> {
     try {
       final events = await _eventRepository.fetchEvents();
 
+      if (!mounted) return;
       setState(() {
         _events.clear();
         _events.addAll(events);
@@ -110,6 +112,7 @@ class _MyHomePageState extends State<MyHomePage> {
       debugPrint('Error loading events: $error');
     }
 
+    if (!mounted) return;
     setState(() {
       _isLoading = false;
     });
@@ -119,13 +122,25 @@ class _MyHomePageState extends State<MyHomePage> {
     try {
       final savedTask = await _taskRepository.addTask(task);
 
+      if (!mounted) return;
       setState(() {
         _tasks.add(savedTask);
       });
 
-      await _taskReminderService.scheduleRemindersForTask(savedTask);
+      try {
+        await _taskReminderService.scheduleRemindersForTask(savedTask);
+      } catch (error) {
+        debugPrint('Error scheduling reminders: $error');
+      }
     } catch (error) {
       debugPrint('Error adding task: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save task. Please try again.'),
+          ),
+        );
+      }
     }
   }
 
@@ -141,6 +156,7 @@ class _MyHomePageState extends State<MyHomePage> {
     try {
       final savedEvent = await _eventRepository.addEvent(event);
 
+      if (!mounted) return;
       setState(() {
         final localIndex = _events.indexWhere(
           (existingEvent) => existingEvent.id == localEvent.id,
@@ -165,6 +181,14 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
+  Future<void> _cancelReminders(Task task) async {
+    try {
+      await _taskReminderService.cancelRemindersForTask(task);
+    } catch (error) {
+      debugPrint('Error cancelling reminders: $error');
+    }
+  }
+
   Future<void> _completeTask(Task task) async {
     if (task.id == null) {
       return;
@@ -176,11 +200,12 @@ class _MyHomePageState extends State<MyHomePage> {
         isCompleted: true,
       );
 
+      if (!mounted) return;
       setState(() {
         _tasks.removeWhere((existingTask) => existingTask.id == task.id);
       });
 
-      await _taskReminderService.cancelRemindersForTask(task);
+      await _cancelReminders(task);
 
       if (!mounted) return;
 
@@ -219,17 +244,26 @@ class _MyHomePageState extends State<MyHomePage> {
 
     try {
       await _taskRepository.deleteTask(task.id!);
+      if (!mounted) return;
       setState(() {
         _tasks.removeWhere((existingTask) => existingTask.id == task.id);
       });
-      await _taskReminderService.cancelRemindersForTask(task);
+      await _cancelReminders(task);
     } catch (error) {
       debugPrint('Error deleting task: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not delete task. Please try again.'),
+          ),
+        );
+      }
     }
   }
 
   Future<void> _deleteEvent(Event event) async {
     if (event.id == null || event.id!.startsWith('local-event-')) {
+      if (!mounted) return;
       setState(() {
         _events.remove(event);
       });
@@ -238,11 +272,19 @@ class _MyHomePageState extends State<MyHomePage> {
 
     try {
       await _eventRepository.deleteEvent(event.id!);
+      if (!mounted) return;
       setState(() {
         _events.removeWhere((existingEvent) => existingEvent.id == event.id);
       });
     } catch (error) {
       debugPrint('Error deleting event: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not delete event. Please try again.'),
+          ),
+        );
+      }
     }
   }
 

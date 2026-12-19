@@ -34,7 +34,8 @@ class Event {
   String get dateLabel => eventDate.shortDate;
   String get timeLabel => eventDate.clockTime;
 
-  static String _dateTime(DateTime date) {
+  // events.event_date stores local wall time without a time zone.
+  static String databaseTimestamp(DateTime date) {
     final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
     final second = date.second.toString().padLeft(2, '0');
@@ -47,7 +48,7 @@ class Event {
       'user_id': userId,
       'profile_id': profileId,
       'name': name,
-      'event_date': _dateTime(eventDate),
+      'event_date': databaseTimestamp(eventDate),
     };
   }
 

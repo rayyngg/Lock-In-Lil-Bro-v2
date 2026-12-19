@@ -52,25 +52,11 @@ abstract class ScheduleViewState<T extends ScheduleView> extends State<T> {
 
     if (confirmed == true) {
       await widget.onTaskCompleted(task);
-      setState(() {
-        widget.tasks.remove(task);
-      });
     }
   }
 
-  Future<void> deleteTask(Task task) async {
-    await widget.onTaskDeleted(task);
-    setState(() {
-      widget.tasks.remove(task);
-    });
-  }
-
-  Future<void> deleteEvent(Event event) async {
-    await widget.onEventDeleted(event);
-    setState(() {
-      widget.events.remove(event);
-    });
-  }
+  Future<void> deleteTask(Task task) => widget.onTaskDeleted(task);
+  Future<void> deleteEvent(Event event) => widget.onEventDeleted(event);
 
   Future<void> editTask(Task task) async {
     final didUpdate = await showDialog<bool>(

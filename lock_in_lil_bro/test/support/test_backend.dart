@@ -1,0 +1,198 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Only the HTTP boundary is substituted. The app uses its actual Supabase SDK,
+/// repositories, auth events, RPC requests and JSON decoding.
+class TestBackend {
+  static const userId = '00000000-0000-4000-8000-000000000001';
+  static const email = 'tester@example.invalid';
+  final requests = <http.Request>[];
+  final unexpected = <String>[];
+  final tasks = <Map<String, dynamic>>[];
+  final events = <Map<String, dynamic>>[];
+  final sessions = <Map<String, dynamic>>[];
+  final profile = <String, dynamic>{
+    'id': userId,
+    'email': email,
+    'username': 'Tester',
+    'credits': 600,
+  };
+  String? reject;
+  int _nextId = 0;
+
+  Future<void> initialize() async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    await Supabase.initialize(
+      url: 'https://fixture.invalid',
+      publishableKey: 'test-key',
+      httpClient: MockClient(_respond),
+      authOptions: const FlutterAuthClientOptions(
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+      ),
+    );
+  }
+
+  Future<void> signIn() async {
+    await Supabase.instance.client.auth.signInWithPassword(
+      email: email,
+      password: 'test-only',
+    );
+  }
+
+  Future<http.Response> _respond(http.Request request) async {
+    if (!request.url.path.startsWith('/auth/')) requests.add(request);
+    final path = request.url.path;
+    final route = '${request.method} $path';
+    final query = request.url.queryParameters;
+    final body = request.body.isEmpty ? null : jsonDecode(request.body);
+    http.Response json(Object? value, [int status = 200]) => http.Response(
+      jsonEncode(value),
+      status,
+      request: request,
+      headers: {'content-type': 'application/json'},
+    );
+    if (reject == route) {
+      return json({
+        'message': 'Simulated failure',
+        'error': 'Simulated failure',
+        'code': '42501',
+      }, 403);
+    }
+    if (route == 'POST /auth/v1/token' || route == 'POST /auth/v1/signup') {
+      return json({
+        'access_token': 'test-session',
+        'token_type': 'bearer',
+        'refresh_token': 'test-refresh',
+        'expires_in': 3600,
+        'user': {
+          'id': userId,
+          'aud': 'authenticated',
+          'email': email,
+          'created_at': '2026-01-01T00:00:00Z',
+          'app_metadata': {},
+          'user_metadata': {},
+        },
+      });
+    }
+    if (route == 'POST /auth/v1/logout') {
+      return http.Response('', 204, request: request);
+    }
+    if (request.headers['authorization'] != 'Bearer test-session') {
+      unexpected.add('Missing session for $route');
+      return json({'message': 'Missing session'}, 401);
+    }
+    switch (route) {
+      case 'GET /rest/v1/profiles':
+        return json(
+          request.headers['accept']?.contains('vnd.pgrst.object') == true
+              ? profile
+              : [profile],
+        );
+      case 'PATCH /rest/v1/profiles':
+      case 'POST /rest/v1/profiles':
+        if (query.containsKey('credits') &&
+            query['credits'] != 'eq.${profile['credits']}') {
+          return json({
+            'code': 'PGRST116',
+            'details': 'The result contains 0 rows',
+            'message': 'No rows',
+          }, 406);
+        }
+        profile.addAll(body as Map<String, dynamic>);
+        return json(profile);
+      case 'POST /rest/v1/user_devices':
+        return http.Response('', 201, request: request);
+      case 'POST /rest/v1/rpc/complete_task_and_award':
+        final task = tasks.singleWhere((row) => row['id'] == body['p_task_id']);
+        task['is_completed'] = true;
+        profile['credits'] = (profile['credits'] as int) + 5;
+        return json([
+          {...task, 'credits_awarded': 5, 'total_credits': profile['credits']},
+        ]);
+      case 'POST /rest/v1/rpc/complete_focus_session_and_award':
+        final session = sessions.singleWhere(
+          (row) => row['id'] == body['p_session_id'],
+        );
+        session.addAll({
+          'duration_seconds': body['p_duration_seconds'],
+          'ended_at': DateTime.now().toUtc().toIso8601String(),
+        });
+        return json([
+          {
+            ...session,
+            'credits_awarded': 0,
+            'total_credits': profile['credits'],
+          },
+        ]);
+      case 'POST /functions/v1/generate-bro-insight':
+        final refresh = body['force_refresh'] == true;
+        return json({
+          'cached': !refresh,
+          'insight': {
+            'headline': refresh ? 'Fresh result' : 'Cached result',
+            'summary': 'Keep going',
+          },
+        });
+      case 'POST /functions/v1/generate-big-bro-plan':
+        return json({
+          'plan_title': 'Study plan',
+          'summary': 'Prepare for class',
+          'subtasks': [
+            for (final name in ['Read', 'Review', 'Practise'])
+              {
+                'title': name,
+                'description': 'Chapter one',
+                'importance': 'High',
+                'estimated_minutes': 25,
+                'due_date': body['due_date'],
+                'suggested_time': '14:30',
+              },
+          ],
+        });
+    }
+    final rows = switch (path) {
+      '/rest/v1/tasks' => tasks,
+      '/rest/v1/events' => events,
+      '/rest/v1/focus_sessions' => sessions,
+      _ => null,
+    };
+    if (rows != null) {
+      final match = rows.where(
+        (row) => ['id', 'user_id', 'is_completed'].every(
+          (key) => !query.containsKey(key) || query[key] == 'eq.${row[key]}',
+        ),
+      );
+      switch (request.method) {
+        case 'GET':
+          return json(match.toList());
+        case 'POST':
+          final batch = body is List ? body : [body];
+          for (final data in batch) {
+            rows.add({
+              'id': 'row-${++_nextId}',
+              ...data as Map<String, dynamic>,
+            });
+          }
+          return body is List
+              ? http.Response('', 201, request: request)
+              : json(rows.last, 201);
+        case 'PATCH':
+          final row = match.single;
+          row.addAll(body as Map<String, dynamic>);
+          return json(path.endsWith('events') ? row : [row]);
+        case 'DELETE':
+          rows.remove(match.single);
+          return http.Response('', 204, request: request);
+      }
+    }
+    unexpected.add(route);
+    return json({'message': 'Unexpected request $route'}, 400);
+  }
+}
