@@ -295,7 +295,7 @@ Deno.serve(async (req) => {
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const supabaseSecretKeysRaw = Deno.env.get('SUPABASE_SECRET_KEYS');
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    let serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
     const geminiModel = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.1-flash-lite';
 
@@ -320,10 +320,6 @@ Deno.serve(async (req) => {
         },
         500,
       );
-    }
-
-    if (!geminiApiKey) {
-      return jsonResponse({ error: 'Missing GEMINI_API_KEY secret.' }, 500);
     }
 
     let requestBody: Record<string, unknown> = {};
@@ -352,6 +348,10 @@ Deno.serve(async (req) => {
 
     if (userError || !user) {
       return jsonResponse({ error: 'Invalid auth token.' }, 401);
+    }
+
+    if (!geminiApiKey) {
+      return jsonResponse({ error: 'Missing GEMINI_API_KEY secret.' }, 500);
     }
 
     const now = new Date();
