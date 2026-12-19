@@ -77,30 +77,11 @@ class TaskRepository {
     await _client.from('tasks').delete().eq('id', taskId);
   }
 
-  Future<TaskCompletionReward> updateTaskCompletion({
-    required String taskId,
-    required bool isCompleted,
-  }) async {
-    if (isCompleted) {
-      final response = await _client.rpc(
-        'complete_task_and_award',
-        params: {'p_task_id': taskId},
-      );
-
-      return TaskCompletionReward.fromMap(firstRpcRow(response));
-    }
-
-    final row = await _client
-        .from('tasks')
-        .update({'is_completed': false, 'completed_at': null})
-        .eq('id', taskId)
-        .select()
-        .single();
-
-    return TaskCompletionReward(
-      task: Task.fromMap(Map<String, dynamic>.from(row)),
-      creditsAwarded: 0,
-      totalCredits: 0,
+  Future<TaskCompletionReward> completeTask(String taskId) async {
+    final response = await _client.rpc(
+      'complete_task_and_award',
+      params: {'p_task_id': taskId},
     );
+    return TaskCompletionReward.fromMap(firstRpcRow(response));
   }
 }

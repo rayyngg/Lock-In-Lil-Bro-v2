@@ -97,6 +97,10 @@ void main() {
       final repo = FocusSessionRepository();
       final started = await repo.startSession();
       expect(started.endedAt, isNull);
+      expect(
+        jsonDecode(server.requests.single.body).keys,
+        unorderedEquals(['user_id', 'started_at']),
+      );
       final result = await repo.endSessionAndAward(
         sessionId: started.id,
         disruptionCount: 3,
@@ -134,6 +138,8 @@ void main() {
       expect(server.requests.length, 2);
       final rows = jsonDecode(server.requests.last.body) as List;
       expect(rows.map((row) => row['estimated_minutes']), [5, 25, 240]);
+      expect(rows, everyElement(isNot(contains('bro_coins_awarded'))));
+      expect(rows, everyElement(isNot(contains('is_completed'))));
       expect(rows.first['name'], 'Read\n\nChapter one');
       expect(rows.first['importance'], 'high');
       expect(

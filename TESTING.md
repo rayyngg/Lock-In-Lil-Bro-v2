@@ -29,14 +29,14 @@ Use the ID from `flutter devices` for a dedicated test emulator. Flutter can rep
 | Widget and screen tests | Forms, calendar, failed writes, notification calls, profile edits, shop balance and restores, focus permission denial, background transitions and failed saves, AI plan acceptance and insight retries |
 | Repository integration | Supabase SDK request shapes, session handling, account scoping, wall time versus UTC, cross-device theme sync, focus durations and batch inserts |
 | Edge Function handlers | Authentication, inputs, cache invalidation, weekly disruption totals and rates, provider errors, retry, response validation and aggregate-only prompts |
-| PostgreSQL 17 | Account isolation, triggers, reward thresholds, atomic purchases, bounded restores, repeat calls and ledger consistency |
+| PostgreSQL 17 | Account isolation, credit permissions, profile upserts, triggers, reward thresholds, atomic purchases, bounded restores and repeat calls |
 | Android emulator | Sign in, restore the account theme, create and complete a task from Calendar, verify Profile and reset the theme on sign-out |
 
 Flutter coverage is in `coverage/lcov.info`. It measures lines in libraries loaded by the host tests. It excludes native code, the device test, SQL and Edge Functions.
 
 ## Disposable database
 
-The backend job starts PostgreSQL 17. [database.sql](lock_in_lil_bro/supabase/tests/database.sql) provides minimal Auth roles and synthetic users, imports the public schema snapshot, applies the V2 migration and rolls back the test transaction. It refuses databases with a different name or an existing Auth schema. Run only against a fresh local container. From the Flutter directory with Docker running, use two terminals.
+The backend job starts PostgreSQL 17. [database.sql](lock_in_lil_bro/supabase/tests/database.sql) provides minimal Auth roles and synthetic users, imports the public schema snapshot, applies the V2 migrations and rolls back the test transaction. It refuses databases with a different name or an existing Auth schema. Run only against a fresh local container. From the Flutter directory with Docker running, use two terminals.
 
 ```sh
 docker run --rm --name lil-bro-pg -e POSTGRES_DB=lil_bro_test -e POSTGRES_PASSWORD=disposable-ci postgres:17
@@ -61,3 +61,11 @@ Apply [the V2 migration](lock_in_lil_bro/supabase/migrations/20261219093000_cosm
 The old app recorded earnings and the remaining balance but kept purchased colors on each device. On first sync the server interprets an exact gap of 500, 1000, 1500 or 2000 coins as previous purchases. This assumes the only spending was on 500-coin colors. The original device can supply the color names. If unavailable, the shop offers one free restore per unmatched purchase. A restore never falls back to a paid action. Test with a synthetic account before and after clearing device preferences.
 
 During active focus, leaving the foreground counts once until the next resume. A brief inactive state alone does not count. A screen lock can background the app. The count is saved when the session finishes. Try two trips away, end focus, then check History and open Insights to check the updated weekly total. Force-closing the app before completion can discard unsaved session data. Earlier sessions have no recorded background events to reconstruct.
+
+## Credit permissions rollout
+
+The [credit migration](lock_in_lil_bro/supabase/migrations/20261219180000_restrict_credit_writes.sql) requires the server-backed cosmetic shop. Release the updated app and coordinate upgrades before enforcing the new grants. Older builds debit the profile directly and will fail to buy colors after this change. They can still create tasks and start focus sessions with explicit zero values.
+
+The migration changes permissions and policies only. Existing balances, purchase records and reward formulas remain intact. [The database tests](lock_in_lil_bro/supabase/tests/credit_permissions.sql) cover the profile creation and upsert requests, restricted balance and ledger writes, and ownership checks. The test setup reproduces hosted role grants before applying the migration.
+
+For release verification, use a staging account. Sign up, edit the username and avatar, then sign in again. Complete a task and a qualifying focus session and verify each payout appears once. Purchase a color, reload the shop, and confirm the debit persists across sign-in. Check that both manual tasks and Big Bro subtasks start unpaid.

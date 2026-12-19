@@ -123,8 +123,6 @@ class Task {
       'due_date': dueDate.toUtc().toIso8601String(),
       'importance': importance.name,
       'estimated_minutes': estimatedDuration.inMinutes,
-      'is_completed': isCompleted,
-      'bro_coins_awarded': broCoinsAwarded,
     };
   }
 

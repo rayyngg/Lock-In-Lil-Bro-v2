@@ -25,21 +25,25 @@ void main() {
       expect(task.broCoinsAwarded, 0);
     });
 
-    test('toInsertMap saves expected database fields', () {
+    test('inserting a copy of a task omits completion and reward fields', () {
       final task = Task(
         name: 'Test task',
         dueDate: DateTime.utc(2026, 7, 27, 12),
         importance: TaskImportance.medium,
         estimatedDuration: const Duration(minutes: 45),
+        isCompleted: true,
+        broCoinsAwarded: 25,
       );
 
       final map = task.toInsertMap('user-1');
 
-      expect(map['name'], 'Test task');
-      expect(map['importance'], 'medium');
-      expect(map['estimated_minutes'], 45);
-      expect(map.containsKey('title'), isFalse);
-      expect(map.containsKey('due_time'), isFalse);
+      expect(map, {
+        'user_id': 'user-1',
+        'name': 'Test task',
+        'due_date': '2026-07-27T12:00:00.000Z',
+        'importance': 'medium',
+        'estimated_minutes': 45,
+      });
     });
 
     test('copyWith updates only selected fields', () {

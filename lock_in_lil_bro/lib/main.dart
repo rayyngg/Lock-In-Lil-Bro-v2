@@ -195,10 +195,7 @@ class _MyHomePageState extends State<MyHomePage> {
     }
 
     try {
-      final reward = await _taskRepository.updateTaskCompletion(
-        taskId: task.id!,
-        isCompleted: true,
-      );
+      final reward = await _taskRepository.completeTask(task.id!);
 
       if (!mounted) return;
       setState(() {

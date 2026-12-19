@@ -26,11 +26,7 @@ class FocusSessionRepository {
 
     final row = await _client
         .from('focus_sessions')
-        .insert({
-          'user_id': userId,
-          'started_at': now.toIso8601String(),
-          'duration_seconds': 0,
-        })
+        .insert({'user_id': userId, 'started_at': now.toIso8601String()})
         .select()
         .single();
 

@@ -46,8 +46,6 @@ class BigBroTaskService {
         'due_date': validatedDueDate.toUtc().toIso8601String(),
         'importance': normalizedImportance,
         'estimated_minutes': estimatedMinutes,
-        'is_completed': false,
-        'bro_coins_awarded': 0,
       };
     }).toList();
 

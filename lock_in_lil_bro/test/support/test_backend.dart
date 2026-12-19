@@ -106,7 +106,11 @@ class TestBackend {
         );
       case 'PATCH /rest/v1/profiles':
       case 'POST /rest/v1/profiles':
-        profile.addAll(body as Map<String, dynamic>);
+        if ((body as Map<String, dynamic>).containsKey('credits')) {
+          unexpected.add('Profile writes cannot set credits');
+          return json({'message': 'Read-only balance', 'code': '42501'}, 403);
+        }
+        profile.addAll(body);
         return json(profile);
       case 'POST /rest/v1/user_devices':
         return http.Response('', 201, request: request);
@@ -215,6 +219,8 @@ class TestBackend {
           for (final data in batch) {
             rows.add({
               'id': 'row-${++_nextId}',
+              if (rows == tasks) 'is_completed': false,
+              if (rows == sessions) 'duration_seconds': 0,
               ...data as Map<String, dynamic>,
             });
           }
