@@ -1,4 +1,5 @@
-// supabase/functions/generate-big-bro-plan/index.ts
+import { generateJson, SoCLaaSError } from '../_shared/soclaas.ts';
+import { validPlan } from '../_shared/validation.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -16,7 +17,6 @@ type BigBroRequest = {
   revision_feedback?: string;
   previous_plan?: unknown;
 };
-
 
 const bigBroPlanSchema = {
   type: 'object',
@@ -206,41 +206,6 @@ Create a new plan from scratch.
 `.trim();
 }
 
-function extractTextFromGeminiInteraction(data: any): string {
-  if (typeof data?.output_text === 'string') {
-    return data.output_text;
-  }
-
-  if (!Array.isArray(data?.steps)) {
-    return '';
-  }
-
-  const modelOutputSteps = data.steps.filter(
-    (step: any) => step?.type === 'model_output',
-  );
-
-  const lastStep = modelOutputSteps[modelOutputSteps.length - 1];
-
-  if (!Array.isArray(lastStep?.content)) {
-    return '';
-  }
-
-  return lastStep.content
-    .filter((part: any) => part?.type === 'text' && typeof part?.text === 'string')
-    .map((part: any) => part.text)
-    .join('\n')
-    .trim();
-}
-
-function stripJsonCodeFence(text: string): string {
-  return text
-    .trim()
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', {
@@ -281,18 +246,6 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Sign in with your account to create a plan.' }, 403);
     }
 
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
-    const geminiModel = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash';
-
-    if (!geminiApiKey) {
-      return jsonResponse(
-        {
-          error: 'Missing GEMINI_API_KEY Supabase secret.',
-        },
-        500,
-      );
-    }
-
     const body = (await req.json()) as BigBroRequest;
 
     const title = body.title?.trim();
@@ -300,7 +253,6 @@ Deno.serve(async (req) => {
     const importance = normalizeImportance(body.importance);
     const dueDate = body.due_date?.trim();
     const currentDate = body.current_date?.trim() ?? new Date().toISOString().slice(0, 10);
-
 
     if (!title) {
       return jsonResponse(
@@ -339,144 +291,15 @@ Deno.serve(async (req) => {
       previous_plan: body.previous_plan,
     });
 
-
-async function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function callGeminiWithRetry({
-  geminiApiKey,
-  geminiModel,
-  prompt,
-}: {
-  geminiApiKey: string;
-  geminiModel: string;
-  prompt: string;
-}) {
-  const maxAttempts = 3;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/interactions',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': geminiApiKey,
-        },
-        body: JSON.stringify({
-          model: geminiModel,
-          input: prompt,
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: bigBroPlanSchema,
-          },
-        }),
-      },
+    const plan = await generateJson(
+      prompt + '\n\nRequired JSON schema:\n' + JSON.stringify(bigBroPlanSchema),
+      data => validPlan(data, currentDate, dueDate),
     );
-
-    const data = await response.json();
-
-    if (response.ok) {
-      return {
-        response,
-        data,
-      };
-    }
-
-    const shouldRetry =
-      response.status === 429 ||
-      response.status === 500 ||
-      response.status === 502 ||
-      response.status === 503 ||
-      response.status === 504;
-
-    if (!shouldRetry || attempt === maxAttempts) {
-      return {
-        response,
-        data,
-      };
-    }
-
-    await sleep(1000 * attempt);
-  }
-
-  throw new Error('Gemini retry loop failed unexpectedly.');
-}
-    const { response: geminiResponse, data: geminiData } =
-  await callGeminiWithRetry({
-    geminiApiKey,
-    geminiModel,
-    prompt,
-  });
-
-  if (!geminiResponse.ok) {
-    return jsonResponse(
-     {
-       error: 'Gemini API request failed.',
-       details: geminiData,
-    },
-      geminiResponse.status,
-  );
-}
-
-    const outputText = extractTextFromGeminiInteraction(geminiData);
-
-    if (!outputText) {
-      return jsonResponse(
-        {
-          error: 'Gemini returned no text output.',
-          details: geminiData,
-        },
-        500,
-      );
-    }
-
-    const cleanedText = stripJsonCodeFence(outputText);
-
-    let plan: any;
-
-    try {
-      plan = JSON.parse(cleanedText);
-    } catch (_error) {
-      return jsonResponse(
-        {
-          error: 'Gemini returned invalid JSON.',
-          raw: outputText,
-        },
-        500,
-      );
-    }
-
-    if (!plan || typeof plan !== 'object') {
-      return jsonResponse(
-        {
-          error: 'Gemini plan was not an object.',
-          raw: plan,
-        },
-        500,
-      );
-    }
-
-    if (!Array.isArray(plan.subtasks) || plan.subtasks.length === 0) {
-      return jsonResponse(
-        {
-          error: 'No subtasks generated.',
-          raw: plan,
-        },
-        500,
-      );
-    }
-
     return jsonResponse(plan);
   } catch (error) {
-    return jsonResponse(
-      {
-        error: 'Unexpected Edge Function error.',
-        details: error instanceof Error ? error.message : String(error),
-      },
-      500,
-    );
+    if (error instanceof SoCLaaSError) {
+      return jsonResponse({ error: error.message }, error.status);
+    }
+    return jsonResponse({ error: 'Unexpected Edge Function error.' }, 500);
   }
 });

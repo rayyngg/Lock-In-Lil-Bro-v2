@@ -1,3 +1,5 @@
+import { generateJson, SoCLaaSError } from '../_shared/soclaas.ts';
+import { validInsight } from '../_shared/validation.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -274,17 +276,6 @@ Return exactly this JSON shape:
 `;
 }
 
-function parseGeminiJson(text: string) {
-  const cleaned = text
-    .trim()
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/```$/i, '')
-    .trim();
-
-  return JSON.parse(cleaned);
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', {
@@ -296,9 +287,6 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const supabaseSecretKeysRaw = Deno.env.get('SUPABASE_SECRET_KEYS');
     let serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
-    const geminiModel = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.1-flash-lite';
-
 
     if (!serviceRoleKey && supabaseSecretKeysRaw) {
       try {
@@ -350,8 +338,8 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Invalid auth token.' }, 401);
     }
 
-    if (!geminiApiKey) {
-      return jsonResponse({ error: 'Missing GEMINI_API_KEY secret.' }, 500);
+    if (user.is_anonymous) {
+      return jsonResponse({ error: 'Sign in with your account to generate insights.' }, 403);
     }
 
     const now = new Date();
@@ -454,73 +442,9 @@ Deno.serve(async (req) => {
       periodEnd: now,
     });
 
-    const prompt = buildPrompt(metrics);
-
-    const geminiResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: prompt,
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.4,
-          },
-        }),
-      },
-    );
-
-    if (!geminiResponse.ok) {
-      const errorText = await geminiResponse.text();
-
-      return jsonResponse(
-        {
-          error: 'Gemini request failed.',
-          details: errorText,
-        },
-        502,
-      );
-    }
-
-    const geminiData = await geminiResponse.json();
-    const text =
-      geminiData?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-
-    if (!text) {
-      return jsonResponse(
-        {
-          error: 'Gemini returned an empty insight.',
-          raw: geminiData,
-        },
-        502,
-      );
-    }
-
-    let insight;
-
-    try {
-      insight = parseGeminiJson(text);
-    } catch (_error) {
-      return jsonResponse(
-        {
-          error: 'Gemini returned invalid JSON.',
-          raw_text: text,
-        },
-        502,
-      );
-    }
+    // Keep task names and individual activity timestamps out of the provider request.
+    const prompt = buildPrompt({ focus: metrics.focus, tasks: metrics.tasks });
+    const insight = await generateJson(prompt, validInsight);
 
     const { data: savedInsight, error: saveError } = await supabaseAdmin
       .from('bro_productivity_insights')
@@ -560,11 +484,9 @@ Deno.serve(async (req) => {
       insight: savedInsight.insight,
     });
   } catch (error) {
-    return jsonResponse(
-      {
-        error: error instanceof Error ? error.message : String(error),
-      },
-      500,
-    );
+    if (error instanceof SoCLaaSError) {
+      return jsonResponse({ error: error.message }, error.status);
+    }
+    return jsonResponse({ error: 'Unexpected Edge Function error.' }, 500);
   }
 });
