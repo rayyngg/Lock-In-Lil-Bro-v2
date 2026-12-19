@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:lock_in_lil_bro/services/auth_service.dart';
+import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
 import 'package:lock_in_lil_bro/views/login_view.dart';
 
 class AuthGate extends StatefulWidget {
@@ -25,27 +26,29 @@ class _AuthGateState extends State<AuthGate> {
 
     _session = AuthService.currentSession;
 
-    if (_session != null) {
-      AuthService.ensureProfileAndDevice();
-    }
-
-    _authSubscription = AuthService.authStateChanges.listen((authState) async {
-      final session = authState.session;
-
-      if (session != null) {
-        try {
-          await AuthService.ensureProfileAndDevice();
-        } catch (error) {
-          debugPrint('Could not ensure profile/device: $error');
-        }
+    if (_session != null) unawaited(_syncAccount(_session!.user.id));
+    _authSubscription = AuthService.authStateChanges.listen((event) async {
+      final session = event.session;
+      if (_session?.user.id == session?.user.id) return;
+      setState(() => _session = session);
+      await CalendarCosmeticService.loadCachedTheme();
+      if (mounted && session != null && session.user.id == _session?.user.id) {
+        await _syncAccount(session.user.id);
       }
-
-      if (!mounted) return;
-
-      setState(() {
-        _session = session;
-      });
     });
+  }
+
+  Future<void> _syncAccount(String account) async {
+    try {
+      await AuthService.ensureProfileAndDevice();
+      if (mounted && AuthService.currentSession?.user.id == account) {
+        await CalendarCosmeticService.inventory();
+      }
+    } catch (error) {
+      debugPrint(
+        'Keeping cached theme while account sync is unavailable: $error',
+      );
+    }
   }
 
   @override

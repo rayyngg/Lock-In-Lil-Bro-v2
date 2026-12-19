@@ -4,6 +4,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:lock_in_lil_bro/main.dart';
+import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
 import '../test/support/test_backend.dart';
 
 void main() {
@@ -14,6 +15,9 @@ void main() {
     (tester) async {
       final server = TestBackend();
       await server.initialize();
+      // No local preferences, but this account has already equipped a color.
+      server.owned.add('blue');
+      server.equipped = 'blue';
       addTearDown(() => Supabase.instance.dispose());
 
       Future<void> tap(Finder target) async {
@@ -40,6 +44,7 @@ void main() {
       await tester.enterText(fields.last, 'test-only');
       await tap(find.text('Log in'));
       expect(find.text('Your tasks'), findsOneWidget);
+      expect(CalendarCosmeticService.equippedId.value, 'blue');
       await tap(
         find.descendant(
           of: find
@@ -67,6 +72,7 @@ void main() {
       await tap(find.widgetWithText(FilledButton, 'Log out'));
       expect(find.text('Log in'), findsOneWidget);
       expect(Supabase.instance.client.auth.currentUser, isNull);
+      expect(CalendarCosmeticService.equippedId.value, 'green');
       expect(server.unexpected, isEmpty);
     },
   );

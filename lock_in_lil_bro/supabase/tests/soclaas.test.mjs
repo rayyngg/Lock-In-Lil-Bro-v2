@@ -74,8 +74,14 @@ const hooks = registerHooks({
 globalThis.mockDb = {
   auth: { getUser: async () => ({ data: { user } }) },
   from: table => ({
-    select() { return this; }, eq() { return this; }, not() { return this; }, order() { return this; },
-    limit: async () => ({ data: db[table] }),
+    select(columns) { this.columns = columns; return this; }, eq() { return this; }, not() { return this; }, order() { return this; },
+    async limit() {
+      // Model PostgREST projection so an omitted column fails metric tests.
+      const keys = this.columns.split(',').map(key => key.trim());
+      return { data: db[table].map(row => Object.fromEntries(
+        keys.map(key => [key, row[key]]),
+      )) };
+    },
     maybeSingle: async () => ({ data: db[table] ?? null }),
     upsert(record) { saved = record; return this; },
     single: async () => ({ data: saved }),
@@ -195,7 +201,11 @@ test('fresh and cached insights expose the same fields and timing metrics', asyn
     due_date, completed_at: '2025-01-01T' + time + ':00Z',
   }));
   const started_at = new Date(Date.now() - 3600000).toISOString();
-  db.focus_sessions = [90, 0].map(duration_seconds => ({ started_at, duration_seconds }));
+  db.focus_sessions = [
+    { started_at, duration_seconds: 90, disruption_count: 3 },
+    { started_at, duration_seconds: 0, disruption_count: 0 },
+    { started_at: '2001-01-01T00:00:00Z', duration_seconds: 1800, disruption_count: 50 },
+  ];
   const fresh = await (await insights(post({}))).json();
   assert.deepEqual(fresh.metrics.tasks, {
     completed_task_count: 3, completed_this_period: 0,
@@ -203,6 +213,9 @@ test('fresh and cached insights expose the same fields and timing metrics', asyn
     average_minutes_after_deadline: -2,
     average_minutes_early_when_early: 10, average_minutes_late_when_late: 5,
   });
+  assert.equal(fresh.metrics.focus.total_disruptions, 3);
+  assert.equal(fresh.metrics.focus.average_disruptions_per_session, 1.5);
+  assert.equal(fresh.metrics.focus.disrupted_session_rate, 0.5);
   assert.equal(fresh.metrics.focus.total_sessions, 2);
   assert.equal(fresh.metrics.focus.completed_sessions, 1);
   assert.equal(fresh.metrics.focus.total_focus_minutes, 2);

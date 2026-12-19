@@ -24,7 +24,7 @@ type FocusSession = {
   duration_seconds?: number | null;
   duration_minutes?: number | null;
   planned_minutes?: number | null;
-  disruption_count?: number | null;
+  disruption_count: number;
   was_completed?: boolean | null;
   created_at: string | null;
 };
@@ -373,7 +373,7 @@ Deno.serve(async (req) => {
 
     const { data: focusSessions, error: focusError } = await supabaseAdmin
       .from('focus_sessions')
-      .select('id, started_at, duration_seconds, created_at')
+      .select('id, started_at, duration_seconds, disruption_count, created_at')
       .eq('user_id', user.id)
       .order('started_at', { ascending: false })
       .limit(300);

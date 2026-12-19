@@ -28,7 +28,7 @@ Future<void> main() async {
     publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
   );
 
-  await CalendarCosmeticService.loadEquipped();
+  await CalendarCosmeticService.loadCachedTheme();
   await TaskReminderService.instance.initialize();
 
   runApp(const MyApp());
@@ -288,7 +288,14 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
+  bool _insightsStale = false;
+  int _insightVersion = 0;
+
   void _onTapped(int index) {
+    if (index == 4 && _insightsStale) {
+      _insightVersion++;
+      _insightsStale = false;
+    }
     setState(() {
       _selectedIndex = index;
     });
@@ -317,9 +324,9 @@ class _MyHomePageState extends State<MyHomePage> {
         onTasksChanged: _loadData,
         onEventsChanged: _loadData,
       ),
-      const FocusView(),
+      FocusView(onCompleted: () => _insightsStale = true),
       BigBroView(onPlanAccepted: _loadData),
-      const BroInsightsView(),
+      BroInsightsView(key: ValueKey(_insightVersion)),
     ];
 
     return Scaffold(

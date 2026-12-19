@@ -12,6 +12,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final server = TestBackend();
   final notifications = <MethodCall>[];
+  final focusCalls = <String>[];
+  bool hasDnd = false;
   setUpAll(() async {
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     await server.initialize();
@@ -19,6 +21,8 @@ void main() {
   });
   setUp(() async {
     notifications.clear();
+    focusCalls.clear();
+    hasDnd = false;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
@@ -32,6 +36,15 @@ void main() {
         return true;
       },
     );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('lock_in_lil_bro/focus_mode'),
+      (call) async {
+        focusCalls.add(call.method);
+        if (call.method == 'hasDndPermission') return hasDnd;
+        if (call.method == 'enableDnd') return 1;
+        return null;
+      },
+    );
     await TaskReminderService.instance.initialize();
   });
   tearDownAll(() => Supabase.instance.dispose());
@@ -42,6 +55,10 @@ void main() {
     server.profile['username'] = 'Tester';
     server.tasks.clear();
     server.events.clear();
+    server.sessions.clear();
+    server.owned.retainAll({'green'});
+    server.equipped = 'green';
+    server.restores = 0;
   });
 
   // The Functions SDK's JSON worker runs on a real isolate. Give it event
@@ -154,6 +171,78 @@ void main() {
       );
       expect(find.text('00:00:00'), findsOneWidget);
       expect(server.sessions, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'one disruption per background trip, including after a save retry',
+    (tester) async {
+      hasDnd = true;
+      await open(tester);
+      await tap(tester, find.text('Focus'));
+      void backgroundTrip() {
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+      }
+
+      backgroundTrip();
+      await tap(tester, find.text('Lock In'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      backgroundTrip();
+      backgroundTrip();
+      server.reject =
+          'POST /rest/v1/rpc/complete_focus_session_with_disruptions';
+      await tap(tester, find.text('Locked In'));
+      expect(find.text('Retry save'), findsOneWidget);
+      backgroundTrip();
+      server.reject = null;
+      await tap(tester, find.text('Retry save'));
+      expect(focusCalls.where((name) => name == 'disableDnd'), hasLength(1));
+      expect(server.sessions.single['disruption_count'], 2);
+      expect(find.textContaining('Disruptions: 2'), findsOneWidget);
+      await tap(tester, find.text('Insights'));
+      expect(find.text('Disruptions: 2'), findsOneWidget);
+      await tap(tester, find.text('Focus'));
+      await tap(tester, find.text('Lock In'));
+      await tap(tester, find.text('Locked In'));
+      expect(server.sessions.last['disruption_count'], 0);
+    },
+  );
+
+  testWidgets('restoring a previous purchase does not spend coins', (
+    tester,
+  ) async {
+    server.restores = 1;
+    await open(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text('Shop'));
+    await tap(tester, find.text('Restore').first);
+    expect(server.owned, {'red', 'green'});
+    expect(server.profile['credits'], 600);
+    expect(find.text('Restore'), findsNothing);
+  });
+
+  testWidgets(
+    'failed inventory sync offers a retry before showing purchase buttons',
+    (tester) async {
+      server.reject = 'POST /rest/v1/rpc/calendar_cosmetic_inventory';
+      await open(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, find.text('Shop'));
+      expect(find.text('500 coins'), findsNothing);
+      server.reject = null;
+      await tap(tester, find.text('Could not load your colors. Retry'));
+      expect(find.text('500 coins'), findsWidgets);
+      expect(server.profile['credits'], 600);
     },
   );
 

@@ -14,9 +14,9 @@ class CalendarShopView extends StatefulWidget {
 
 class _CalendarShopViewState extends State<CalendarShopView> {
   late int _credits;
-  Set<String> _owned = {CalendarCosmetic.defaultCosmetic.id};
-  String _equipped = CalendarCosmetic.defaultCosmetic.id;
+  CosmeticInventory? _inventory;
   String? _busyId;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -26,27 +26,38 @@ class _CalendarShopViewState extends State<CalendarShopView> {
   }
 
   Future<void> _load() async {
-    final owned = await CalendarCosmeticService.loadOwned();
-    final equipped = await CalendarCosmeticService.loadEquipped();
-    if (!mounted) return;
-    setState(() {
-      _owned = owned;
-      _equipped = equipped;
-    });
+    setState(() => _failed = false);
+    try {
+      final inventory = await CalendarCosmeticService.inventory();
+      if (!mounted) return;
+      setState(() {
+        _inventory = inventory;
+        _credits = inventory.credits;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   Future<void> _select(CalendarCosmetic cosmetic) async {
+    final current = _inventory;
+    if (_busyId != null || current == null) return;
+    final action = current.owned.contains(cosmetic.id)
+        ? CosmeticAction.equip
+        : current.restores > 0
+        ? CosmeticAction.restore
+        : CosmeticAction.purchase;
     setState(() => _busyId = cosmetic.id);
     try {
-      if (_owned.contains(cosmetic.id)) {
-        await CalendarCosmeticService.equip(cosmetic.id);
-      } else {
-        final credits = await CalendarCosmeticService.purchase(cosmetic);
-        _credits = credits;
-        _owned = await CalendarCosmeticService.loadOwned();
-      }
+      final updated = await CalendarCosmeticService.inventory(
+        action: action,
+        id: cosmetic.id,
+      );
       if (!mounted) return;
-      setState(() => _equipped = cosmetic.id);
+      setState(() {
+        _inventory = updated;
+        _credits = updated.credits;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${cosmetic.name} is now equipped.')),
       );
@@ -54,7 +65,19 @@ class _CalendarShopViewState extends State<CalendarShopView> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          content: Text(
+            error.toString().startsWith('Exception: ')
+                ? error.toString().substring('Exception: '.length)
+                : 'Could not confirm the change. Reload your colors before trying again.',
+          ),
+          action: SnackBarAction(
+            label: 'Reload',
+            onPressed: () {
+              if (!mounted || _busyId != null) return;
+              setState(() => _inventory = null);
+              _load();
+            },
+          ),
         ),
       );
     } finally {
@@ -126,6 +149,7 @@ class _CalendarShopViewState extends State<CalendarShopView> {
 
   @override
   Widget build(BuildContext context) {
+    final inventory = _inventory;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Cosmetic Shop'),
@@ -139,72 +163,95 @@ class _CalendarShopViewState extends State<CalendarShopView> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            'App cosmetics',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Change the look of the whole app for 500 Bro Coins. Equip any owned style anytime.',
-          ),
-          const SizedBox(height: 16),
-          for (final cosmetic in CalendarCosmetic.all)
-            Card(
-              margin: const EdgeInsets.only(bottom: 14),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _preview(cosmetic),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+      body: _failed
+          ? Center(
+              child: TextButton(
+                onPressed: _load,
+                child: const Text('Could not load your colors. Retry'),
+              ),
+            )
+          : inventory == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'App cosmetics',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Change the look of the whole app for 500 Bro Coins. Equip any owned style anytime.',
+                ),
+                const SizedBox(height: 16),
+                if (inventory.restores > 0)
+                  Text(
+                    inventory.restores == 1
+                        ? 'You can restore one previous purchase for free.'
+                        : 'You can restore ${inventory.restores} previous purchases for free.',
+                  ),
+                for (final cosmetic in CalendarCosmetic.all)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 14),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _preview(cosmetic),
+                          const SizedBox(height: 12),
+                          Row(
                             children: [
-                              Text(
-                                cosmetic.name,
-                                style: Theme.of(context).textTheme.titleMedium,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      cosmetic.name,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
+                                    ),
+                                    Text(cosmetic.description),
+                                  ],
+                                ),
                               ),
-                              Text(cosmetic.description),
+                              const SizedBox(width: 12),
+                              FilledButton(
+                                onPressed:
+                                    _busyId == null &&
+                                        inventory.equipped != cosmetic.id
+                                    ? () => _select(cosmetic)
+                                    : null,
+                                child: _busyId == cosmetic.id
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Text(
+                                        inventory.equipped == cosmetic.id
+                                            ? 'Equipped'
+                                            : inventory.owned.contains(
+                                                cosmetic.id,
+                                              )
+                                            ? 'Equip'
+                                            : inventory.restores > 0
+                                            ? 'Restore'
+                                            : '${cosmetic.price} coins',
+                                      ),
+                              ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        FilledButton(
-                          onPressed: _busyId == null || _busyId == cosmetic.id
-                              ? () => _select(cosmetic)
-                              : null,
-                          child: _busyId == cosmetic.id
-                              ? const SizedBox.square(
-                                  dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(
-                                  _equipped == cosmetic.id
-                                      ? 'Equipped'
-                                      : _owned.contains(cosmetic.id)
-                                      ? 'Equip'
-                                      : '${cosmetic.price} coins',
-                                ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+              ],
             ),
-        ],
-      ),
     );
   }
 }

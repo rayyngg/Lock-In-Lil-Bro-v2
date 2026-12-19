@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:lock_in_lil_bro/models/calendar_cosmetic.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lock_in_lil_bro/models/event.dart';
 import 'package:lock_in_lil_bro/services/big_bro_ai_service.dart';
 import 'package:lock_in_lil_bro/services/big_bro_task_service.dart';
@@ -24,6 +24,8 @@ void main() {
   tearDownAll(() => Supabase.instance.dispose());
   setUp(() {
     server.requests.clear();
+    server.owned.retainAll({'green'});
+    server.equipped = 'green';
     server.tasks.clear();
     server.events.clear();
     server.sessions.clear();
@@ -97,9 +99,11 @@ void main() {
       expect(started.endedAt, isNull);
       final result = await repo.endSessionAndAward(
         sessionId: started.id,
+        disruptionCount: 3,
         duration: const Duration(seconds: 1799, milliseconds: 950),
       );
       expect(result.session.durationSeconds, 1799);
+      expect(result.session.disruptionCount, 3);
       expect(result.session.endedAt, isNotNull);
       expect((await repo.fetchSessions()).single.durationLabel, '29m 59s');
     },
@@ -167,27 +171,58 @@ void main() {
   });
 
   test('insufficient credit never debits or equips the item', () async {
-    final item = CalendarCosmetic.byId('blue');
     server.profile['credits'] = 499;
     await expectLater(
-      CalendarCosmeticService.purchase(item),
+      CalendarCosmeticService.inventory(
+        action: CosmeticAction.purchase,
+        id: 'blue',
+      ),
       throwsA(predicate((e) => e.toString().contains('1 more'))),
     );
-    expect(server.requests.single.method, 'GET');
-    expect(await CalendarCosmeticService.loadOwned(), isNot(contains(item.id)));
+    expect(server.profile['credits'], 499);
+    expect(server.owned, {'green'});
+    expect(server.equipped, 'green');
   });
 
   test(
-    'buying a cosmetic twice charges once and equips the persisted choice',
+    'an empty device restores the account theme without sending a price or balance',
     () async {
-      final item = CalendarCosmetic.byId('red');
       server.profile['credits'] = 600;
-      expect(await CalendarCosmeticService.purchase(item), 100);
-      expect(await CalendarCosmeticService.purchase(item), 100);
-      expect(await CalendarCosmeticService.loadEquipped(), item.id);
-      final debit = server.requests.where((r) => r.method == 'PATCH').single;
-      expect(debit.url.queryParameters['credits'], 'eq.600');
-      expect(debit.url.queryParameters['id'], 'eq.${TestBackend.userId}');
+      final purchase = await CalendarCosmeticService.inventory(
+        action: CosmeticAction.purchase,
+        id: 'red',
+      );
+      expect(purchase.credits, 100);
+      expect(jsonDecode(server.requests.single.body), {
+        'p_account_id': TestBackend.userId,
+        'p_action': 'purchase',
+        'p_id': 'red',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+      await CalendarCosmeticService.loadCachedTheme();
+      expect(CalendarCosmeticService.equippedId.value, 'green');
+      final restored = await CalendarCosmeticService.inventory();
+      expect(restored.owned, {'green', 'red'});
+      expect(restored.credits, 100);
+      expect(CalendarCosmeticService.equippedId.value, 'red');
     },
   );
+
+  test('legacy sync only presents colors for the current account', () async {
+    final prefs = await SharedPreferences.getInstance();
+    const prefix = 'calendar_cosmetics_${TestBackend.userId}';
+    await prefs.setStringList('calendar_cosmetics_guest_owned', ['yellow']);
+    await prefs.setStringList('${prefix}_owned', ['blue']);
+    await prefs.setString('${prefix}_equipped', 'blue');
+    final result = await CalendarCosmeticService.inventory();
+    expect(jsonDecode(server.requests.single.body), {
+      'p_account_id': TestBackend.userId,
+      'p_action': 'sync',
+      'p_id': 'blue',
+      'p_legacy_ids': ['blue'],
+    });
+    expect(result.owned, {'green'});
+    expect(CalendarCosmeticService.equippedId.value, 'green');
+  });
 }

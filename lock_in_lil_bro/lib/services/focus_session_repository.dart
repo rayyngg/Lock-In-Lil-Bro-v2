@@ -40,12 +40,14 @@ class FocusSessionRepository {
   Future<FocusSessionReward> endSessionAndAward({
     required String sessionId,
     required Duration duration,
+    required int disruptionCount,
   }) async {
     final response = await _client.rpc(
-      'complete_focus_session_and_award',
+      'complete_focus_session_with_disruptions',
       params: {
         'p_session_id': sessionId,
         'p_duration_seconds': duration.inSeconds,
+        'p_disruption_count': disruptionCount,
       },
     );
 

@@ -4,6 +4,7 @@ class FocusSession {
   final DateTime? endedAt;
   final int durationSeconds;
   final int broCoinsAwarded;
+  final int disruptionCount;
 
   FocusSession({
     required this.id,
@@ -11,6 +12,7 @@ class FocusSession {
     this.endedAt,
     required this.durationSeconds,
     this.broCoinsAwarded = 0,
+    this.disruptionCount = 0,
   });
 
   String get durationLabel {
@@ -54,6 +56,7 @@ class FocusSession {
       durationSeconds: durationSeconds == null
           ? 0
           : int.parse(durationSeconds.toString()),
+      disruptionCount: map['disruption_count'] as int? ?? 0,
       broCoinsAwarded: map['bro_coins_awarded'] == null
           ? 0
           : int.parse(map['bro_coins_awarded'].toString()),

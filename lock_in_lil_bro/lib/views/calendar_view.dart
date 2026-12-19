@@ -58,7 +58,7 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
     _selectedDate = DateTime.now();
     _visibleMonth = DateTime(_selectedDate.year, _selectedDate.month);
     CalendarCosmeticService.equippedId.addListener(_onCosmeticChanged);
-    CalendarCosmeticService.loadEquipped();
+    _cosmetic = CalendarCosmetic.byId(CalendarCosmeticService.equippedId.value);
   }
 
   void _onCosmeticChanged() {

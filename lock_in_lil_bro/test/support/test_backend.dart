@@ -22,6 +22,9 @@ class TestBackend {
     'username': 'Tester',
     'credits': 600,
   };
+  final owned = {'green'};
+  String equipped = 'green';
+  int restores = 0;
   String? reject;
   int _nextId = 0;
 
@@ -103,14 +106,6 @@ class TestBackend {
         );
       case 'PATCH /rest/v1/profiles':
       case 'POST /rest/v1/profiles':
-        if (query.containsKey('credits') &&
-            query['credits'] != 'eq.${profile['credits']}') {
-          return json({
-            'code': 'PGRST116',
-            'details': 'The result contains 0 rows',
-            'message': 'No rows',
-          }, 406);
-        }
         profile.addAll(body as Map<String, dynamic>);
         return json(profile);
       case 'POST /rest/v1/user_devices':
@@ -122,25 +117,62 @@ class TestBackend {
         return json([
           {...task, 'credits_awarded': 5, 'total_credits': profile['credits']},
         ]);
-      case 'POST /rest/v1/rpc/complete_focus_session_and_award':
+      case 'POST /rest/v1/rpc/calendar_cosmetic_inventory':
+        final color = body['p_id'] as String?;
+        final action = body['p_action'];
+        if (action != 'sync' && color != null) {
+          if (!owned.contains(color)) {
+            if (action == 'restore' && restores > 0) {
+              restores--;
+            } else if (action == 'purchase') {
+              final credits = profile['credits'] as int;
+              if (credits < 500) {
+                return json({
+                  'code': 'P0001',
+                  'message': 'You need ${500 - credits} more Bro Coins.',
+                }, 400);
+              }
+              profile['credits'] = credits - 500;
+            } else {
+              return json({'code': 'P0001', 'message': 'Not owned'}, 400);
+            }
+            owned.add(color);
+          }
+          equipped = color;
+        }
+        return json({
+          'user_id': userId,
+          'owned_ids': owned.toList(),
+          'equipped_id': equipped,
+          'credits': profile['credits'],
+          'restores_remaining': restores,
+        });
+      case 'POST /rest/v1/rpc/complete_focus_session_with_disruptions':
         final session = sessions.singleWhere(
           (row) => row['id'] == body['p_session_id'],
         );
         session.addAll({
           'duration_seconds': body['p_duration_seconds'],
+          'disruption_count': body['p_disruption_count'],
           'ended_at': DateTime.now().toUtc().toIso8601String(),
         });
-        return json([
-          {
-            ...session,
-            'credits_awarded': 0,
-            'total_credits': profile['credits'],
-          },
-        ]);
+        return json({
+          ...session,
+          'credits_awarded': 0,
+          'total_credits': profile['credits'],
+        });
       case 'POST /functions/v1/generate-bro-insight':
         final refresh = body['force_refresh'] == true;
         return json({
           'cached': !refresh,
+          'metrics': {
+            'focus': {
+              'total_disruptions': sessions.fold<int>(
+                0,
+                (sum, s) => sum + (s['disruption_count'] as int? ?? 0),
+              ),
+            },
+          },
           'insight': {
             'headline': refresh ? 'Fresh result' : 'Cached result',
             'summary': 'Keep going',
