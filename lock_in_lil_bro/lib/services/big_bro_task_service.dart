@@ -1,11 +1,12 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:lock_in_lil_bro/models/task.dart';
+
 class BigBroTaskService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
   Future<void> insertGeneratedSubtasks({
     required List<dynamic> subtasks,
-    required String parentBigTaskTitle,
     required DateTime finalDueDate,
   }) async {
     final user = _supabase.auth.currentUser;
@@ -32,7 +33,9 @@ class BigBroTaskService {
         finalDueDate: finalDueDate,
       );
 
-      final normalizedImportance = _normalizeImportance(item['importance']);
+      final normalizedImportance = TaskImportance.parse(
+        item['importance'],
+      ).name;
       final estimatedMinutes = _parseEstimatedMinutes(
         item['estimated_minutes'],
       );
@@ -173,48 +176,8 @@ class BigBroTaskService {
     return (hour, minute);
   }
 
-  String _normalizeImportance(dynamic value) {
-    final normalized = value?.toString().trim().toLowerCase();
-
-    switch (normalized) {
-      case 'low':
-        return 'low';
-      case 'high':
-        return 'high';
-      case 'medium':
-        return 'medium';
-      default:
-        return 'medium';
-    }
-  }
-
   int _parseEstimatedMinutes(dynamic value) {
-    if (value == null) {
-      return 30;
-    }
-
-    int? parsed;
-
-    if (value is int) {
-      parsed = value;
-    } else if (value is num) {
-      parsed = value.round();
-    } else {
-      parsed = int.tryParse(value.toString());
-    }
-
-    if (parsed == null || parsed <= 0) {
-      return 30;
-    }
-
-    if (parsed < 5) {
-      return 5;
-    }
-
-    if (parsed > 240) {
-      return 240;
-    }
-
-    return parsed;
+    final minutes = Task.parseEstimatedMinutes(value);
+    return minutes <= 0 ? 30 : minutes.clamp(5, 240);
   }
 }

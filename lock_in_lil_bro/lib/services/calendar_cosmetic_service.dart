@@ -47,14 +47,9 @@ class CalendarCosmeticService {
     if (user == null) throw Exception('No logged-in user.');
 
     final owned = await loadOwned();
-    if (owned.contains(cosmetic.id)) {
+    final alreadyOwned = owned.contains(cosmetic.id);
+    if (alreadyOwned) {
       await equip(cosmetic.id);
-      final profile = await client
-          .from('profiles')
-          .select('credits')
-          .eq('id', user.id)
-          .single();
-      return profile['credits'] as int? ?? 0;
     }
 
     final profile = await client
@@ -63,6 +58,8 @@ class CalendarCosmeticService {
         .eq('id', user.id)
         .single();
     final currentCredits = profile['credits'] as int? ?? 0;
+    if (alreadyOwned) return currentCredits;
+
     if (currentCredits < cosmetic.price) {
       throw Exception(
         'You need ${cosmetic.price - currentCredits} more Bro Coins.',

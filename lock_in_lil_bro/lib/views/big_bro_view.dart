@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'package:lock_in_lil_bro/models/date_labels.dart';
 import 'package:lock_in_lil_bro/services/big_bro_ai_service.dart';
 import 'package:lock_in_lil_bro/services/big_bro_task_service.dart';
 
@@ -90,7 +92,7 @@ class _BigBroViewState extends State<BigBroView> {
         fixedDate = finalDueDate;
       }
 
-      item['due_date'] = _formatDateOnly(fixedDate);
+      item['due_date'] = fixedDate.isoDate;
 
       return item;
     }).toList();
@@ -118,14 +120,6 @@ class _BigBroViewState extends State<BigBroView> {
     } catch (_) {
       return null;
     }
-  }
-
-  String _formatDateOnly(DateTime date) {
-    final year = date.year.toString().padLeft(4, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-
-    return '$year-$month-$day';
   }
 
   Future<void> _generatePlan({String? revisionFeedback}) async {
@@ -206,7 +200,6 @@ class _BigBroViewState extends State<BigBroView> {
     try {
       await _taskService.insertGeneratedSubtasks(
         subtasks: subtasks,
-        parentBigTaskTitle: _titleController.text.trim(),
         finalDueDate: _dueDate!,
       );
 

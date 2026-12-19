@@ -7,10 +7,7 @@ import 'package:lock_in_lil_bro/services/auth_service.dart';
 import 'package:lock_in_lil_bro/views/login_view.dart';
 
 class AuthGate extends StatefulWidget {
-  const AuthGate({
-    super.key,
-    required this.authenticatedChild,
-  });
+  const AuthGate({super.key, required this.authenticatedChild});
 
   final Widget authenticatedChild;
 
@@ -21,14 +18,12 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   Session? _session;
   StreamSubscription<AuthState>? _authSubscription;
-  bool _isCheckingSession = true;
 
   @override
   void initState() {
     super.initState();
 
     _session = AuthService.currentSession;
-    _isCheckingSession = false;
 
     if (_session != null) {
       AuthService.ensureProfileAndDevice();
@@ -62,14 +57,6 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isCheckingSession) {
-      return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
-    }
-
     if (_session == null) {
       return const LoginView();
     }

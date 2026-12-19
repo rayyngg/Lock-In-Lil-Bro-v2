@@ -116,6 +116,7 @@ test('fresh insights use aggregates and save the validated response', async () =
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).insight, insight);
   assert.deepEqual(saved.insight, insight);
+  assert.equal(saved.metrics.focus.average_session_minutes, 0);
   assert.equal(saved.user_id, 'user');
   assert.match(requests[1].init.body, /completed_task_count/);
   assert.doesNotMatch(requests[1].init.body, /private title|task_samples|2026-09/);
@@ -163,4 +164,66 @@ test('provider errors stay private, and retry recovers from a transient failure'
     : mock(...args);
   assert.deepEqual(await generateJson('test', () => true), plan);
   assert.equal(attempts, 2);
+});
+
+test('each endpoint keeps its own preflight headers and authentication errors', async () => {
+  for (const [fn, methods, error] of [
+    [planner, 'POST, OPTIONS', 'Sign in to create a plan.'],
+    [insights, null, 'Missing auth token.'],
+  ]) {
+    const preflight = await fn(new Request('https://example.invalid/', { method: 'OPTIONS' }));
+    assert.equal(await preflight.text(), 'ok');
+    const denied = await fn(post({}, false));
+    assert.equal(denied.status, 401);
+    assert.deepEqual(await denied.json(), { error });
+    assert.equal(denied.headers.get('content-type'), 'application/json');
+    for (const response of [preflight, denied]) {
+      assert.equal(response.headers.get('access-control-allow-origin'), '*');
+      assert.equal(response.headers.get('access-control-allow-methods'), methods);
+      assert.equal(response.headers.get('access-control-allow-headers'),
+        'authorization, x-client-info, apikey, content-type');
+    }
+  }
+  assert.equal(requests.length, 0);
+});
+
+test('fresh and cached insights expose the same fields and timing metrics', async () => {
+  answer = JSON.stringify(insight);
+  const due_date = '2025-01-01T12:00:00Z';
+  db.tasks = ['11:50', '12:00', '12:05'].map(time => ({
+    due_date, completed_at: '2025-01-01T' + time + ':00Z',
+  }));
+  const started_at = new Date(Date.now() - 3600000).toISOString();
+  db.focus_sessions = [90, 0].map(duration_seconds => ({ started_at, duration_seconds }));
+  const fresh = await (await insights(post({}))).json();
+  assert.deepEqual(fresh.metrics.tasks, {
+    completed_task_count: 3, completed_this_period: 0,
+    early_task_count: 1, on_time_or_early_task_count: 2, late_task_count: 1,
+    average_minutes_after_deadline: -2,
+    average_minutes_early_when_early: 10, average_minutes_late_when_late: 5,
+  });
+  assert.equal(fresh.metrics.focus.total_sessions, 2);
+  assert.equal(fresh.metrics.focus.completed_sessions, 1);
+  assert.equal(fresh.metrics.focus.total_focus_minutes, 2);
+  assert.equal(fresh.cached, false);
+  assert.equal('user_id' in fresh, false);
+  db.bro_productivity_insights = saved;
+  const cached = await (await insights(post({}))).json();
+  assert.deepEqual(cached, { ...fresh, cached: true });
+});
+
+test('focus averages and early and late minutes come from the saved metrics', async () => {
+  answer = JSON.stringify(insight);
+  const started_at = new Date(Date.now() - 3600000).toISOString();
+  db.focus_sessions = [1800, 3600, 900].map(duration_seconds => ({ started_at, duration_seconds }));
+  const due_date = '2026-07-27T12:00:00Z';
+  db.tasks = [
+    { due_date, completed_at: '2026-07-27T10:00:00Z' },
+    { due_date, completed_at: '2026-07-27T13:30:00Z' },
+  ];
+  assert.equal((await insights(post({}))).status, 200);
+  assert.equal(saved.metrics.focus.average_session_minutes, 35);
+  assert.deepEqual(saved.metrics.task_samples.map(task => task.minutes_after_deadline), [-120, 90]);
+  assert.equal(saved.metrics.tasks.on_time_or_early_task_count, 1);
+  assert.equal(saved.metrics.tasks.late_task_count, 1);
 });

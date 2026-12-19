@@ -1,85 +1,45 @@
 import 'package:flutter_test/flutter_test.dart';
 
-List<Duration> reminderOffsetsBeforeDueDate() {
-  return const [
-    Duration(days: 5),
-    Duration(days: 3),
-    Duration(days: 1),
-    Duration(hours: 12),
-    Duration(hours: 3),
-    Duration(hours: 1),
-  ];
-}
-
-List<DateTime> calculateReminderTimes({
-  required DateTime dueDate,
-  required DateTime now,
-}) {
-  return reminderOffsetsBeforeDueDate()
-      .map((offset) => dueDate.subtract(offset))
-      .where((reminderTime) => reminderTime.isAfter(now))
-      .toList();
-}
+import 'package:lock_in_lil_bro/services/reminder_schedule.dart';
 
 void main() {
-  group('Notification scheduling', () {
-    test('schedules all six reminders for a task due more than 5 days away', () {
-      final now = DateTime.utc(2026, 7, 21, 12);
-      final dueDate = DateTime.utc(2026, 7, 28, 12);
+  final due = DateTime.utc(2026, 7, 28, 12);
+  final ids = [124046870, 140824489, 90491632, 107269251, 191157346];
+  reminders(DateTime now) =>
+      upcomingReminders(taskId: 'task', dueDate: due, now: now);
 
-      final reminders = calculateReminderTimes(
-        dueDate: dueDate,
-        now: now,
-      );
+  test('all five reminders use the original offsets and cancellation IDs', () {
+    final all = reminders(DateTime.utc(2026, 7, 21)).toList();
+    expect(all.map((r) => r.id), ids);
+    expect(reminderIds('task'), ids);
+    expect(all.map((r) => r.label), [
+      '5 days',
+      '3 days',
+      '1 day',
+      '12 hours',
+      '1 hour',
+    ]);
+    expect(all.map((r) => r.time), [
+      DateTime.utc(2026, 7, 23, 12),
+      DateTime.utc(2026, 7, 25, 12),
+      DateTime.utc(2026, 7, 27, 12),
+      DateTime.utc(2026, 7, 28),
+      DateTime.utc(2026, 7, 28, 11),
+    ]);
+  });
 
-      expect(reminders.length, 6);
-      expect(reminders[0], DateTime.utc(2026, 7, 23, 12));
-      expect(reminders[1], DateTime.utc(2026, 7, 25, 12));
-      expect(reminders[2], DateTime.utc(2026, 7, 27, 12));
-      expect(reminders[3], DateTime.utc(2026, 7, 28, 0));
-      expect(reminders[4], DateTime.utc(2026, 7, 28, 9));
-      expect(reminders[5], DateTime.utc(2026, 7, 28, 11));
-    });
+  test('skips reminders at or before now without renumbering', () {
+    final remaining = reminders(DateTime.utc(2026, 7, 27, 12));
+    expect(remaining.map((r) => r.id), ids.skip(3));
+  });
 
-    test('skips reminder times that are already in the past', () {
-      final now = DateTime.utc(2026, 7, 27, 12);
-      final dueDate = DateTime.utc(2026, 7, 28, 12);
+  test('overdue tasks have no reminders', () {
+    expect(reminders(DateTime.utc(2026, 7, 28, 13)), isEmpty);
+  });
 
-      final reminders = calculateReminderTimes(
-        dueDate: dueDate,
-        now: now,
-      );
-
-      expect(reminders.length, 3);
-      expect(reminders, contains(DateTime.utc(2026, 7, 28, 0)));
-      expect(reminders, contains(DateTime.utc(2026, 7, 28, 9)));
-      expect(reminders, contains(DateTime.utc(2026, 7, 28, 11)));
-    });
-
-    test('does not schedule notifications for overdue tasks', () {
-      final now = DateTime.utc(2026, 7, 28, 13);
-      final dueDate = DateTime.utc(2026, 7, 28, 12);
-
-      final reminders = calculateReminderTimes(
-        dueDate: dueDate,
-        now: now,
-      );
-
-      expect(reminders, isEmpty);
-    });
-
-    test('does not schedule past 5-day or 3-day reminders for near deadline task', () {
-      final now = DateTime.utc(2026, 7, 27, 10);
-      final dueDate = DateTime.utc(2026, 7, 27, 16);
-
-      final reminders = calculateReminderTimes(
-        dueDate: dueDate,
-        now: now,
-      );
-
-      expect(reminders.length, 2);
-      expect(reminders, contains(DateTime.utc(2026, 7, 27, 13)));
-      expect(reminders, contains(DateTime.utc(2026, 7, 27, 15)));
-    });
+  test('only the one-hour reminder remains six hours before the deadline', () {
+    final last = reminders(DateTime.utc(2026, 7, 28, 6)).single;
+    expect(last.id, ids.last);
+    expect(last.time, DateTime.utc(2026, 7, 28, 11));
   });
 }

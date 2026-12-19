@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'package:lock_in_lil_bro/models/bro_insight.dart';
 import 'package:lock_in_lil_bro/services/bro_insight_service.dart';
 
@@ -23,9 +24,7 @@ class _BroInsightsViewState extends State<BroInsightsView> {
     _loadInsight();
   }
 
-  Future<void> _loadInsight({
-    bool forceRefresh = false,
-  }) async {
+  Future<void> _loadInsight({bool forceRefresh = false}) async {
     if (!mounted) {
       return;
     }
@@ -37,9 +36,7 @@ class _BroInsightsViewState extends State<BroInsightsView> {
     });
 
     try {
-      final data = await _service.fetchBroInsight(
-        forceRefresh: forceRefresh,
-      );
+      final data = await _service.fetchBroInsight(forceRefresh: forceRefresh);
 
       final insight = BroInsight.fromMap(data);
 
@@ -156,17 +153,14 @@ class _BroInsightsViewState extends State<BroInsightsView> {
     final tasksMap = tasks is Map ? Map<String, dynamic>.from(tasks) : {};
 
     final totalSessions = focusMap['total_sessions']?.toString() ?? '0';
-    final completedSessions =
-        focusMap['completed_sessions']?.toString() ?? '0';
+    final completedSessions = focusMap['completed_sessions']?.toString() ?? '0';
     final totalFocusMinutes =
         focusMap['total_focus_minutes']?.toString() ?? '0';
     final averageSessionMinutes =
         focusMap['average_session_minutes']?.toString() ?? '0';
-    final totalDisruptions =
-        focusMap['total_disruptions']?.toString() ?? '0';
+    final totalDisruptions = focusMap['total_disruptions']?.toString() ?? '0';
 
-    final completedTasks =
-        tasksMap['completed_task_count']?.toString() ?? '0';
+    final completedTasks = tasksMap['completed_task_count']?.toString() ?? '0';
     final completedThisPeriod =
         tasksMap['completed_this_period']?.toString() ?? '0';
     final lateTasks = tasksMap['late_task_count']?.toString() ?? '0';
@@ -224,12 +218,12 @@ class _BroInsightsViewState extends State<BroInsightsView> {
             children: [
               Chip(
                 avatar: Icon(
-                  insight.cached ? Icons.check_circle_outline : Icons.auto_awesome,
+                  insight.cached
+                      ? Icons.check_circle_outline
+                      : Icons.auto_awesome,
                   size: 18,
                 ),
-                label: Text(
-                  insight.cached ? 'Cached' : 'Fresh',
-                ),
+                label: Text(insight.cached ? 'Cached' : 'Fresh'),
               ),
               const SizedBox(width: 8),
               if (_isLoading && _insight != null)
@@ -257,9 +251,7 @@ class _BroInsightsViewState extends State<BroInsightsView> {
                 padding: const EdgeInsets.all(12),
                 child: Text(
                   _error!,
-                  style: TextStyle(
-                    color: theme.colorScheme.onErrorContainer,
-                  ),
+                  style: TextStyle(color: theme.colorScheme.onErrorContainer),
                 ),
               ),
             ),
@@ -410,9 +402,7 @@ class _BroInsightsViewState extends State<BroInsightsView> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading && _insight == null) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (_error != null && _insight == null) {

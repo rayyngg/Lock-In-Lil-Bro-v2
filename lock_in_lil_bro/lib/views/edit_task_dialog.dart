@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:lock_in_lil_bro/models/task.dart';
+import 'package:lock_in_lil_bro/services/task_repository.dart';
+import 'package:lock_in_lil_bro/widget/schedule_fields.dart';
 
 class EditTaskDialog extends StatefulWidget {
   final Task task;
 
-  const EditTaskDialog({
-    super.key,
-    required this.task,
-  });
+  const EditTaskDialog({super.key, required this.task});
 
   @override
   State<EditTaskDialog> createState() => _EditTaskDialogState();
@@ -20,8 +18,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
   final _nameController = TextEditingController();
   final _estimatedMinutesController = TextEditingController();
 
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  late final ScheduleSelection _schedule;
   late TaskImportance _importance;
 
   bool _isSaving = false;
@@ -33,16 +30,10 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
     final localDueDate = widget.task.dueDate.toLocal();
 
     _nameController.text = widget.task.name;
-    _estimatedMinutesController.text =
-        widget.task.estimatedDuration.inMinutes.toString();
+    _estimatedMinutesController.text = widget.task.estimatedDuration.inMinutes
+        .toString();
 
-    _selectedDate = DateTime(
-      localDueDate.year,
-      localDueDate.month,
-      localDueDate.day,
-    );
-
-    _selectedTime = TimeOfDay.fromDateTime(localDueDate);
+    _schedule = ScheduleSelection.fromLocal(localDueDate);
     _importance = widget.task.importance;
   }
 
@@ -51,52 +42,6 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
     _nameController.dispose();
     _estimatedMinutesController.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(DateTime.now().year + 5),
-    );
-
-    if (picked == null) {
-      return;
-    }
-
-    setState(() {
-      _selectedDate = DateTime(
-        picked.year,
-        picked.month,
-        picked.day,
-      );
-    });
-  }
-
-  Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _selectedTime,
-    );
-
-    if (picked == null) {
-      return;
-    }
-
-    setState(() {
-      _selectedTime = picked;
-    });
-  }
-
-  DateTime _combinedDueDateTime() {
-    return DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
-    );
   }
 
   Future<void> _save() async {
@@ -111,23 +56,13 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
     try {
       final estimatedMinutes =
           int.tryParse(_estimatedMinutesController.text.trim()) ?? 30;
-      final currentUser = Supabase.instance.client.auth.currentUser;
-
-      if (currentUser == null) {
-        throw Exception('You must be logged in to update tasks.');
-      }
-
-      await Supabase.instance.client
-          .from('tasks')
-          .update({
-            'name': _nameController.text.trim(),
-            'due_date': _combinedDueDateTime().toUtc().toIso8601String(),
-            'importance': _importance.name,
-            'estimated_minutes': estimatedMinutes,
-          })
-          .eq('id', widget.task.id!)
-          .eq('user_id', currentUser.id)
-          .select();
+      await TaskRepository().updateTaskDetails(
+        taskId: widget.task.id,
+        name: _nameController.text.trim(),
+        dueDate: _schedule.value,
+        importance: _importance,
+        estimatedMinutes: estimatedMinutes,
+      );
 
       if (!mounted) {
         return;
@@ -139,11 +74,9 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to update task: $error'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to update task: $error')));
     } finally {
       if (mounted) {
         setState(() {
@@ -153,24 +86,8 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
     }
   }
 
-  String _importanceLabel(TaskImportance importance) {
-    switch (importance) {
-      case TaskImportance.low:
-        return 'Low';
-      case TaskImportance.medium:
-        return 'Medium';
-      case TaskImportance.high:
-        return 'High';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final dueDateText =
-        '${_selectedDate.month}/${_selectedDate.day}/${_selectedDate.year}';
-
-    final dueTimeText = _selectedTime.format(context);
-
     return AlertDialog(
       title: const Text('Edit Task'),
       content: Form(
@@ -181,9 +98,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
             children: [
               TextFormField(
                 controller: _nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Task title',
-                ),
+                decoration: const InputDecoration(labelText: 'Task title'),
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
                     return 'Enter a task title';
@@ -195,13 +110,11 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<TaskImportance>(
                 initialValue: _importance,
-                decoration: const InputDecoration(
-                  labelText: 'Importance',
-                ),
+                decoration: const InputDecoration(labelText: 'Importance'),
                 items: TaskImportance.values.map((importance) {
                   return DropdownMenuItem(
                     value: importance,
-                    child: Text(_importanceLabel(importance)),
+                    child: Text(importance.label),
                   );
                 }).toList(),
                 onChanged: _isSaving
@@ -225,19 +138,11 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
                 ),
               ),
               const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Due date'),
-                subtitle: Text(dueDateText),
-                trailing: const Icon(Icons.calendar_today),
-                onTap: _isSaving ? null : _pickDate,
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Due time'),
-                subtitle: Text(dueTimeText),
-                trailing: const Icon(Icons.access_time),
-                onTap: _isSaving ? null : _pickTime,
+              ScheduleFields(
+                selection: _schedule,
+                isTask: true,
+                editing: true,
+                enabled: !_isSaving,
               ),
             ],
           ),

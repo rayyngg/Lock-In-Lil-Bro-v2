@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:lock_in_lil_bro/models/bro_insight.dart';
 
 void main() {
@@ -10,14 +11,8 @@ void main() {
         'period_start': '2026-07-14T10:00:00Z',
         'period_end': '2026-07-21T10:00:00Z',
         'metrics': {
-          'focus': {
-            'total_sessions': 3,
-            'total_focus_minutes': 90,
-          },
-          'tasks': {
-            'completed_task_count': 5,
-            'late_task_count': 1,
-          },
+          'focus': {'total_sessions': 3, 'total_focus_minutes': 90},
+          'tasks': {'completed_task_count': 5, 'late_task_count': 1},
         },
         'insight': {
           'headline': 'Strong week, lil bro',
@@ -47,11 +42,7 @@ void main() {
     });
 
     test('handles missing insight fields safely', () {
-      final map = {
-        'cached': false,
-        'metrics': {},
-        'insight': {},
-      };
+      final map = {'cached': false, 'metrics': {}, 'insight': {}};
 
       final insight = BroInsight.fromMap(map);
 

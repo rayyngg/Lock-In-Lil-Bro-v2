@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 class FocusModeService {
-  static const MethodChannel _channel =
-      MethodChannel('lock_in_lil_bro/focus_mode');
+  static const MethodChannel _channel = MethodChannel(
+    'lock_in_lil_bro/focus_mode',
+  );
 
   static Future<bool> hasDndPermission() async {
     if (!Platform.isAndroid) return false;

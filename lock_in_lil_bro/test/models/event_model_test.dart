@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:lock_in_lil_bro/models/event.dart';
 
 void main() {

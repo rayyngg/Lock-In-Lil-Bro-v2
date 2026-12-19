@@ -1,3 +1,5 @@
+import 'package:lock_in_lil_bro/models/date_labels.dart';
+
 class Event {
   final String? id;
   final String name;
@@ -5,7 +7,13 @@ class Event {
   final String profileId;
   final DateTime? createdAt;
 
-  Event({this.id, required this.name, required this.eventDate, required this.profileId, this.createdAt});
+  Event({
+    this.id,
+    required this.name,
+    required this.eventDate,
+    required this.profileId,
+    this.createdAt,
+  });
 
   Event copyWith({
     String? id,
@@ -23,31 +31,15 @@ class Event {
     );
   }
 
-  String get dateLabel {
-    return '${eventDate.month}/${eventDate.day}/${eventDate.year}';
-  }
-
-  String get timeLabel {
-    final hour = eventDate.hour == 0
-        ? 12
-        : eventDate.hour > 12
-        ? eventDate.hour - 12
-        : eventDate.hour;
-    final minute = eventDate.minute.toString().padLeft(2, '0');
-    final period = eventDate.hour >= 12 ? 'PM' : 'AM';
-
-    return '$hour:$minute $period';
-  }
+  String get dateLabel => eventDate.shortDate;
+  String get timeLabel => eventDate.clockTime;
 
   static String _dateTime(DateTime date) {
-    final year = date.year.toString().padLeft(4, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
     final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
     final second = date.second.toString().padLeft(2, '0');
 
-    return '$year-$month-$day $hour:$minute:$second';
+    return '${date.isoDate} $hour:$minute:$second';
   }
 
   Map<String, dynamic> toInsertMap(String userId) {

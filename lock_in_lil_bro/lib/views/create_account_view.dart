@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:lock_in_lil_bro/services/auth_service.dart';
+import 'package:lock_in_lil_bro/widget/auth_fields.dart';
 
 class CreateAccountView extends StatefulWidget {
   const CreateAccountView({super.key});
@@ -24,7 +25,6 @@ class _CreateAccountViewState extends State<CreateAccountView> {
   XFile? _selectedAvatar;
 
   bool _isLoading = false;
-  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -203,26 +203,7 @@ class _CreateAccountViewState extends State<CreateAccountView> {
 
                         const SizedBox(height: 20),
 
-                        TextFormField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.email_outlined),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Please enter your email.';
-                            }
-
-                            if (!value.contains('@')) {
-                              return 'Please enter a valid email.';
-                            }
-
-                            return null;
-                          },
-                        ),
+                        EmailField(controller: _emailController),
 
                         const SizedBox(height: 16),
 
@@ -248,26 +229,8 @@ class _CreateAccountViewState extends State<CreateAccountView> {
 
                         const SizedBox(height: 16),
 
-                        TextFormField(
+                        PasswordField(
                           controller: _passwordController,
-                          obscureText: _obscurePassword,
-                          decoration: InputDecoration(
-                            labelText: 'Password',
-                            border: const OutlineInputBorder(),
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility
-                                    : Icons.visibility_off,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
-                            ),
-                          ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
                               return 'Please enter a password.';

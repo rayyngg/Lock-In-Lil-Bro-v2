@@ -1,17 +1,15 @@
-import 'dart:io';
 import 'dart:math';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:lock_in_lil_bro/models/app_user_profile.dart';
+import 'package:lock_in_lil_bro/services/avatar_storage.dart';
 import 'package:lock_in_lil_bro/services/device_service.dart';
 
 class AuthService {
   static final SupabaseClient _client = Supabase.instance.client;
 
   static Session? get currentSession => _client.auth.currentSession;
-
-  static User? get currentUser => _client.auth.currentUser;
 
   static Stream<AuthState> get authStateChanges =>
       _client.auth.onAuthStateChange;
@@ -68,18 +66,9 @@ class AuthService {
 
     final deviceId = await DeviceService.getOrCreateDeviceId();
 
-    String? avatarUrl;
-    String? avatarPath;
-
-    if (avatarImagePath != null && avatarImagePath.isNotEmpty) {
-      final uploadResult = await _uploadAvatar(
-        userId: user.id,
-        imagePath: avatarImagePath,
-      );
-
-      avatarUrl = uploadResult.avatarUrl;
-      avatarPath = uploadResult.avatarPath;
-    }
+    final avatar = avatarImagePath != null && avatarImagePath.isNotEmpty
+        ? await uploadAvatar(_client, user.id, avatarImagePath)
+        : null;
 
     final row = await _client
         .from('profiles')
@@ -87,8 +76,8 @@ class AuthService {
           'id': user.id,
           'email': user.email ?? cleanedEmail,
           'username': cleanedUsername,
-          'avatar_url': avatarUrl,
-          'avatar_path': avatarPath,
+          'avatar_url': avatar?.url,
+          'avatar_path': avatar?.path,
           'current_device_id': deviceId,
         })
         .select()
@@ -169,66 +158,9 @@ class AuthService {
     }, onConflict: 'user_id,device_id');
   }
 
-  static Future<_AvatarUploadResult> _uploadAvatar({
-    required String userId,
-    required String imagePath,
-  }) async {
-    final extension = _getExtension(imagePath);
-
-    final avatarPath =
-        '$userId/avatar_${DateTime.now().millisecondsSinceEpoch}$extension';
-
-    final contentType = _contentTypeForExtension(extension);
-
-    await _client.storage
-        .from('avatars')
-        .upload(
-          avatarPath,
-          File(imagePath),
-          fileOptions: FileOptions(upsert: true, contentType: contentType),
-        );
-
-    final avatarUrl = _client.storage.from('avatars').getPublicUrl(avatarPath);
-
-    return _AvatarUploadResult(avatarUrl: avatarUrl, avatarPath: avatarPath);
-  }
-
   static String _generateDefaultUsername() {
     final randomNumber = Random().nextInt(9000) + 1000;
 
     return 'LilBro$randomNumber';
   }
-
-  static String _getExtension(String path) {
-    final dotIndex = path.lastIndexOf('.');
-
-    if (dotIndex == -1) {
-      return '.jpg';
-    }
-
-    return path.substring(dotIndex).toLowerCase();
-  }
-
-  static String _contentTypeForExtension(String extension) {
-    switch (extension.toLowerCase()) {
-      case '.png':
-        return 'image/png';
-      case '.webp':
-        return 'image/webp';
-      case '.jpg':
-      case '.jpeg':
-      default:
-        return 'image/jpeg';
-    }
-  }
-}
-
-class _AvatarUploadResult {
-  final String avatarUrl;
-  final String avatarPath;
-
-  const _AvatarUploadResult({
-    required this.avatarUrl,
-    required this.avatarPath,
-  });
 }

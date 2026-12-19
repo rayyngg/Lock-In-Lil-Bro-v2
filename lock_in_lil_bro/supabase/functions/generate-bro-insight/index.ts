@@ -1,12 +1,9 @@
-import { generateJson, SoCLaaSError } from '../_shared/soclaas.ts';
+import { responses } from '../_shared/http.ts';
+import { generateJson } from '../_shared/soclaas.ts';
 import { validInsight } from '../_shared/validation.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type',
-};
+const { preflight, jsonResponse, errorResponse } = responses();
 
 type CompletedTask = {
   id: string;
@@ -31,16 +28,6 @@ type FocusSession = {
   was_completed?: boolean | null;
   created_at: string | null;
 };
-
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...corsHeaders,
-      'Content-Type': 'application/json',
-    },
-  });
-}
 
 function daysAgo(days: number) {
   const date = new Date();
@@ -69,13 +56,13 @@ function safeNumber(value: unknown, fallback = 0) {
 }
 
 function computeFocusMinutes(session: FocusSession) {
-  const durationMinutes = safeNumber(session.duration_minutes, 0);
+  const durationMinutes = safeNumber(session.duration_minutes);
 
   if (durationMinutes > 0) {
     return durationMinutes;
   }
 
-  const durationSeconds = safeNumber(session.duration_seconds, 0);
+  const durationSeconds = safeNumber(session.duration_seconds);
 
   if (durationSeconds > 0) {
     return Math.round(durationSeconds / 60);
@@ -118,23 +105,18 @@ function calculateMetrics({
 
   const totalSessions = sessionsThisPeriod.length;
 
-  const totalFocusMinutes = sessionsThisPeriod.reduce(
-    (sum, session) => sum + computeFocusMinutes(session),
-    0,
-  );
-
-  const totalDisruptions = sessionsThisPeriod.reduce(
-    (sum, session) => sum + safeNumber(session.disruption_count, 0),
-    0,
-  );
-
-  const disruptedSessions = sessionsThisPeriod.filter(
-    (session) => safeNumber(session.disruption_count, 0) > 0,
-  ).length;
-
-  const completedFocusSessions = sessionsThisPeriod.filter(
-    (session) => computeFocusMinutes(session) > 0,
-  ).length;
+  let totalFocusMinutes = 0;
+  let completedFocusSessions = 0;
+  let totalDisruptions = 0;
+  let disruptedSessions = 0;
+  for (const session of sessionsThisPeriod) {
+    const minutes = computeFocusMinutes(session);
+    const disruptions = safeNumber(session.disruption_count);
+    totalFocusMinutes += minutes;
+    totalDisruptions += disruptions;
+    if (minutes > 0) completedFocusSessions++;
+    if (disruptions > 0) disruptedSessions++;
+  }
 
   const taskTimingRows = completedTasks
     .filter((task) => task.due_date && task.completed_at)
@@ -158,42 +140,15 @@ function calculateMetrics({
 
   const completedTaskCount = taskTimingRows.length;
 
-  const earlyTasks = taskTimingRows.filter((task) => task.completed_early);
-  const lateTasks = taskTimingRows.filter((task) => task.completed_late);
+  const offsets = taskTimingRows.map(task => task.minutes_after_deadline);
+  const early = offsets.filter(minutes => minutes < 0);
+  const late = offsets.filter(minutes => minutes > 0);
+  const onTime = offsets.filter(minutes => minutes <= 0);
 
-  const onTimeTasks = taskTimingRows.filter(
-    (task) => task.minutes_after_deadline <= 0,
-  );
-
-  const averageMinutesAfterDeadline =
-    completedTaskCount === 0
-      ? 0
-      : Math.round(
-          taskTimingRows.reduce(
-            (sum, task) => sum + task.minutes_after_deadline,
-            0,
-          ) / completedTaskCount,
-        );
-
-  const averageMinutesEarly =
-    earlyTasks.length === 0
-      ? 0
-      : Math.round(
-          earlyTasks.reduce(
-            (sum, task) => sum + Math.abs(task.minutes_after_deadline),
-            0,
-          ) / earlyTasks.length,
-        );
-
-  const averageMinutesLate =
-    lateTasks.length === 0
-      ? 0
-      : Math.round(
-          lateTasks.reduce(
-            (sum, task) => sum + task.minutes_after_deadline,
-            0,
-          ) / lateTasks.length,
-        );
+  function averageMinutes(values: number[]) {
+    if (values.length === 0) return 0;
+    return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+  }
 
   const tasksCompletedThisPeriod = completedTasks.filter((task) => {
     if (!task.completed_at) {
@@ -227,12 +182,12 @@ function calculateMetrics({
     tasks: {
       completed_task_count: completedTaskCount,
       completed_this_period: tasksCompletedThisPeriod.length,
-      early_task_count: earlyTasks.length,
-      on_time_or_early_task_count: onTimeTasks.length,
-      late_task_count: lateTasks.length,
-      average_minutes_after_deadline: averageMinutesAfterDeadline,
-      average_minutes_early_when_early: averageMinutesEarly,
-      average_minutes_late_when_late: averageMinutesLate,
+      early_task_count: early.length,
+      on_time_or_early_task_count: onTime.length,
+      late_task_count: late.length,
+      average_minutes_after_deadline: averageMinutes(offsets),
+      average_minutes_early_when_early: averageMinutes(early.map(Math.abs)),
+      average_minutes_late_when_late: averageMinutes(late),
     },
     task_samples: taskTimingRows.slice(0, 30),
   };
@@ -276,12 +231,15 @@ Return exactly this JSON shape:
 `;
 }
 
+function insightResponse(row: Record<string, unknown>, cached: boolean) {
+  const { generated_at, period_start, period_end, activity_updated_at, metrics, insight } = row;
+  return jsonResponse({
+    cached, generated_at, period_start, period_end, activity_updated_at, metrics, insight,
+  });
+}
+
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: corsHeaders,
-    });
-  }
+  if (req.method === 'OPTIONS') return preflight();
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -392,15 +350,7 @@ Deno.serve(async (req) => {
       existingInsightActivityTime >= latestActivityTime;
 
     if (canUseCachedInsight) {
-      return jsonResponse({
-        cached: true,
-        generated_at: existingInsight.generated_at,
-        period_start: existingInsight.period_start,
-        period_end: existingInsight.period_end,
-        activity_updated_at: existingInsight.activity_updated_at,
-        metrics: existingInsight.metrics,
-        insight: existingInsight.insight,
-      });
+      return insightResponse(existingInsight, true);
     }
 
     const { data: completedTasks, error: tasksError } = await supabaseAdmin
@@ -455,8 +405,8 @@ Deno.serve(async (req) => {
           period_start: sevenDaysAgo.toISOString(),
           period_end: now.toISOString(),
           activity_updated_at: activityUpdatedAt,
-          metrics: metrics,
-          insight: insight,
+          metrics,
+          insight,
         },
         {
           onConflict: 'user_id',
@@ -474,19 +424,8 @@ Deno.serve(async (req) => {
       );
     }
 
-    return jsonResponse({
-      cached: false,
-      generated_at: savedInsight.generated_at,
-      period_start: savedInsight.period_start,
-      period_end: savedInsight.period_end,
-      activity_updated_at: savedInsight.activity_updated_at,
-      metrics: savedInsight.metrics,
-      insight: savedInsight.insight,
-    });
+    return insightResponse(savedInsight, false);
   } catch (error) {
-    if (error instanceof SoCLaaSError) {
-      return jsonResponse({ error: error.message }, error.status);
-    }
-    return jsonResponse({ error: 'Unexpected Edge Function error.' }, 500);
+    return errorResponse(error);
   }
 });

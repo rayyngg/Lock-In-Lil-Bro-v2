@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:lock_in_lil_bro/models/reward_response.dart';
 import 'package:lock_in_lil_bro/models/task.dart';
 import 'package:lock_in_lil_bro/models/task_completion_reward.dart';
 
@@ -46,12 +47,12 @@ class TaskRepository {
     ).copyWith(dueDate: task.dueDate);
   }
 
-  Future<Task> updateTaskDetails({
-    required String taskId,
+  Future<void> updateTaskDetails({
+    required String? taskId,
     required String name,
     required DateTime dueDate,
     required TaskImportance importance,
-    required Duration estimatedDuration,
+    required int estimatedMinutes,
   }) async {
     final user = _client.auth.currentUser;
 
@@ -59,23 +60,17 @@ class TaskRepository {
       throw Exception('You must be logged in to update tasks.');
     }
 
-    final row = await _client
+    await _client
         .from('tasks')
         .update({
           'name': name,
           'due_date': dueDate.toUtc().toIso8601String(),
           'importance': importance.name,
-          'estimated_minutes': estimatedDuration.inMinutes,
+          'estimated_minutes': estimatedMinutes,
         })
-        .eq('id', taskId)
+        .eq('id', taskId!)
         .eq('user_id', user.id)
-        .select(
-          'id, user_id, name, due_date, importance, estimated_minutes, '
-          'created_at, is_completed, completed_at, bro_coins_awarded',
-        )
-        .single();
-
-    return Task.fromMap(Map<String, dynamic>.from(row));
+        .select();
   }
 
   Future<void> deleteTask(String taskId) async {
@@ -92,9 +87,7 @@ class TaskRepository {
         params: {'p_task_id': taskId},
       );
 
-      final row = _firstRpcRow(response);
-
-      return TaskCompletionReward.fromMap(row);
+      return TaskCompletionReward.fromMap(firstRpcRow(response));
     }
 
     final row = await _client
@@ -109,17 +102,5 @@ class TaskRepository {
       creditsAwarded: 0,
       totalCredits: 0,
     );
-  }
-
-  Map<String, dynamic> _firstRpcRow(dynamic response) {
-    if (response is List && response.isNotEmpty) {
-      return Map<String, dynamic>.from(response.first as Map);
-    }
-
-    if (response is Map) {
-      return Map<String, dynamic>.from(response);
-    }
-
-    throw Exception('Unexpected RPC response: $response');
   }
 }

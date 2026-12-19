@@ -1,4 +1,21 @@
-enum TaskImportance { low, medium, high }
+import 'package:lock_in_lil_bro/models/date_labels.dart';
+
+enum TaskImportance {
+  low('Low', 1),
+  medium('Medium', 2),
+  high('High', 3);
+
+  const TaskImportance(this.label, this.score);
+  final String label;
+  final int score;
+
+  static TaskImportance parse(Object? value) =>
+      switch (value?.toString().trim().toLowerCase()) {
+        'low' => low,
+        'high' => high,
+        _ => medium,
+      };
+}
 
 class Task {
   final String? id;
@@ -6,7 +23,7 @@ class Task {
   final DateTime dueDate;
   final TaskImportance importance;
   final Duration estimatedDuration;
-  bool isCompleted;
+  final bool isCompleted;
   final DateTime? createdAt;
   final DateTime? completedAt;
   final int broCoinsAwarded;
@@ -47,16 +64,7 @@ class Task {
     );
   }
 
-  String get importanceLabel {
-    switch (importance) {
-      case TaskImportance.low:
-        return 'Low';
-      case TaskImportance.medium:
-        return 'Medium';
-      case TaskImportance.high:
-        return 'High';
-    }
-  }
+  String get importanceLabel => importance.label;
 
   String get estimatedLabel {
     final totalMinutes = estimatedDuration.inMinutes;
@@ -75,40 +83,8 @@ class Task {
     return '${hours}h ${minutes}m';
   }
 
-  String get dueDateLabel {
-    return '${dueDate.month}/${dueDate.day}/${dueDate.year}';
-  }
-
-  String get dueTimeLabel {
-    final hour = dueDate.hour == 0
-        ? 12
-        : dueDate.hour > 12
-            ? dueDate.hour - 12
-            : dueDate.hour;
-
-    final minute = dueDate.minute.toString().padLeft(2, '0');
-    final period = dueDate.hour >= 12 ? 'PM' : 'AM';
-
-    return '$hour:$minute $period';
-  }
-
-  static String _dateTime(DateTime date) {
-    return date.toUtc().toIso8601String();
-  }
-
-  static TaskImportance _parseImportance(dynamic value) {
-    final normalized = value?.toString().trim().toLowerCase();
-
-    switch (normalized) {
-      case 'low':
-        return TaskImportance.low;
-      case 'high':
-        return TaskImportance.high;
-      case 'medium':
-      default:
-        return TaskImportance.medium;
-    }
-  }
+  String get dueDateLabel => dueDate.shortDate;
+  String get dueTimeLabel => dueDate.clockTime;
 
   static DateTime? _parseNullableDateTime(dynamic value) {
     if (value == null) {
@@ -124,7 +100,7 @@ class Task {
     return DateTime.parse(text).toLocal();
   }
 
-  static int _parseEstimatedMinutes(dynamic value) {
+  static int parseEstimatedMinutes(dynamic value) {
     if (value == null) {
       return 30;
     }
@@ -144,7 +120,7 @@ class Task {
     return {
       'user_id': userId,
       'name': name,
-      'due_date': _dateTime(dueDate),
+      'due_date': dueDate.toUtc().toIso8601String(),
       'importance': importance.name,
       'estimated_minutes': estimatedDuration.inMinutes,
       'is_completed': isCompleted,
@@ -157,9 +133,9 @@ class Task {
       id: map['id']?.toString(),
       name: map['name']?.toString() ?? 'Untitled task',
       dueDate: DateTime.parse(map['due_date'].toString()).toLocal(),
-      importance: _parseImportance(map['importance']),
+      importance: TaskImportance.parse(map['importance']),
       estimatedDuration: Duration(
-        minutes: _parseEstimatedMinutes(map['estimated_minutes']),
+        minutes: parseEstimatedMinutes(map['estimated_minutes']),
       ),
       createdAt: _parseNullableDateTime(map['created_at']),
       completedAt: _parseNullableDateTime(map['completed_at']),

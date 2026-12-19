@@ -1,38 +1,29 @@
 import 'package:flutter/material.dart';
-import 'package:lock_in_lil_bro/models/event.dart';
-import 'package:lock_in_lil_bro/models/task.dart';
-import 'package:lock_in_lil_bro/models/calendar_cosmetic.dart';
-import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
-import 'package:lock_in_lil_bro/views/edit_event_dialog.dart';
-import 'package:lock_in_lil_bro/views/edit_task_dialog.dart';
 
-class CalendarView extends StatefulWidget {
+import 'package:lock_in_lil_bro/models/calendar_cosmetic.dart';
+import 'package:lock_in_lil_bro/models/task.dart';
+import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
+import 'package:lock_in_lil_bro/views/schedule_view.dart';
+
+class CalendarView extends ScheduleView {
   const CalendarView({
     super.key,
-    required this.tasks,
-    required this.events,
-    required this.onTaskCompleted,
-    required this.onTaskDeleted,
-    required this.onEventDeleted,
-    this.onTasksChanged,
-    this.onEventsChanged,
+    required super.tasks,
+    required super.events,
+    required super.onTaskCompleted,
+    required super.onTaskDeleted,
+    required super.onEventDeleted,
+    super.onTasksChanged,
+    super.onEventsChanged,
   });
-
-  final List<Task> tasks;
-  final List<Event> events;
-  final Future<void> Function(Task) onTaskCompleted;
-  final Future<void> Function(Task) onTaskDeleted;
-  final Future<void> Function(Event) onEventDeleted;
-  final Future<void> Function()? onTasksChanged;
-  final Future<void> Function()? onEventsChanged;
 
   @override
   State<CalendarView> createState() => _CalendarViewState();
 }
 
-class _CalendarViewState extends State<CalendarView> {
-  DateTime _visibleMonth = DateTime.now();
-  DateTime _selectedDate = DateTime.now();
+class _CalendarViewState extends ScheduleViewState<CalendarView> {
+  late DateTime _visibleMonth;
+  late DateTime _selectedDate;
   CalendarCosmetic _cosmetic = CalendarCosmetic.defaultCosmetic;
 
   static const List<String> _weekDays = [
@@ -84,14 +75,6 @@ class _CalendarViewState extends State<CalendarView> {
     super.dispose();
   }
 
-  bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
-
-  DateTime _normalizeDate(DateTime date) {
-    return DateTime(date.year, date.month, date.day);
-  }
-
   void _goToPreviousMonth() {
     setState(() {
       _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month - 1);
@@ -127,88 +110,21 @@ class _CalendarViewState extends State<CalendarView> {
     });
   }
 
-  Future<void> _confirmCompleteTask(Task task) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Complete task'),
-          content: Text(
-            'Mark "${task.name}" as completed? This will remove it from your tasks.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Complete'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true) {
-      await widget.onTaskCompleted(task);
-      setState(() {
-        widget.tasks.remove(task);
-      });
+  Map<DateTime, List<T>> _byDay<T>(List<T> items, DateTime Function(T) date) {
+    final groups = <DateTime, List<T>>{};
+    for (final item in items) {
+      final key = DateUtils.dateOnly(date(item));
+      groups.putIfAbsent(key, () => []).add(item);
     }
-  }
-
-  Future<void> _deleteTask(Task task) async {
-    await widget.onTaskDeleted(task);
-    setState(() {
-      widget.tasks.remove(task);
-    });
-  }
-
-  Future<void> _deleteEvent(Event event) async {
-    await widget.onEventDeleted(event);
-    setState(() {
-      widget.events.remove(event);
-    });
-  }
-
-  Future<void> _editTask(Task task) async {
-    final didUpdate = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return EditTaskDialog(task: task);
-      },
-    );
-
-    if (didUpdate == true) {
-      await widget.onTasksChanged?.call();
-
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Task updated.')));
-      }
+    for (final group in groups.values) {
+      group.sort((a, b) => date(a).compareTo(date(b)));
     }
+    return groups;
   }
 
-  Future<void> _editEvent(Event event) async {
-    final updatedEvent = await showDialog<Event?>(
-      context: context,
-      builder: (context) {
-        return EditEventDialog(event: event);
-      },
-    );
-
-    if (updatedEvent != null) {
-      await widget.onEventsChanged?.call();
-
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Event updated.')));
-      }
-    }
-  }
+  @override
+  String completionMessage(Task task) =>
+      'Mark "${task.name}" as completed? This will remove it from your tasks.';
 
   @override
   Widget build(BuildContext context) {
@@ -216,26 +132,11 @@ class _CalendarViewState extends State<CalendarView> {
     final monthLabel =
         '${_monthNames[_visibleMonth.month - 1]} ${_visibleMonth.year}';
 
-    final Map<DateTime, List<Task>> tasksByDate = {};
-    for (final task in widget.tasks) {
-      final key = _normalizeDate(task.dueDate);
-      tasksByDate.putIfAbsent(key, () => []).add(task);
-    }
-    for (final dayTasks in tasksByDate.values) {
-      dayTasks.sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    }
-
-    final Map<DateTime, List<Event>> eventsByDate = {};
-    for (final event in widget.events) {
-      final key = _normalizeDate(event.eventDate);
-      eventsByDate.putIfAbsent(key, () => []).add(event);
-    }
-    for (final dayEvents in eventsByDate.values) {
-      dayEvents.sort((a, b) => a.eventDate.compareTo(b.eventDate));
-    }
-
-    final selectedTasks = tasksByDate[_normalizeDate(_selectedDate)] ?? [];
-    final selectedEvents = eventsByDate[_normalizeDate(_selectedDate)] ?? [];
+    final tasksByDate = _byDay(widget.tasks, (task) => task.dueDate);
+    final eventsByDate = _byDay(widget.events, (event) => event.eventDate);
+    final selectedTasks = tasksByDate[DateUtils.dateOnly(_selectedDate)] ?? [];
+    final selectedEvents =
+        eventsByDate[DateUtils.dateOnly(_selectedDate)] ?? [];
 
     return SafeArea(
       child: Padding(
@@ -301,15 +202,15 @@ class _CalendarViewState extends State<CalendarView> {
                     return const SizedBox.shrink();
                   }
 
-                  final isToday = _isSameDay(date, DateTime.now());
-                  final isSelected = _isSameDay(date, _selectedDate);
+                  final isToday = DateUtils.isSameDay(date, DateTime.now());
+                  final isSelected = DateUtils.isSameDay(date, _selectedDate);
                   final isCurrentMonth = date.month == _visibleMonth.month;
 
                   final hasTasks = tasksByDate.containsKey(
-                    _normalizeDate(date),
+                    DateUtils.dateOnly(date),
                   );
                   final hasEvents = eventsByDate.containsKey(
-                    _normalizeDate(date),
+                    DateUtils.dateOnly(date),
                   );
 
                   return GestureDetector(
@@ -437,85 +338,28 @@ class _CalendarViewState extends State<CalendarView> {
                           ),
                         ],
                       )
-                    : ListView.separated(
-                        itemCount: selectedTasks.length + selectedEvents.length,
-                        separatorBuilder: (_, _) => const Divider(height: 16),
-                        itemBuilder: (context, index) {
-                          if (index >= selectedTasks.length) {
-                            final event =
-                                selectedEvents[index - selectedTasks.length];
-                            return ListTile(
-                              leading: const Icon(Icons.event_available),
-                              title: Text(
-                                event.name,
-                                style: theme.textTheme.bodyLarge,
-                              ),
-                              subtitle: Text(
-                                '${event.dateLabel} at ${event.timeLabel}',
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.edit_outlined),
-                                    onPressed: () => _editEvent(event),
-                                    tooltip: 'Edit event',
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline),
-                                    onPressed: () {
-                                      _deleteEvent(event);
-                                    },
-                                    tooltip: 'Delete event',
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
+                    : Material(
+                        type: MaterialType.transparency,
+                        child: ListView.separated(
+                          itemCount:
+                              selectedTasks.length + selectedEvents.length,
+                          separatorBuilder: (_, _) => const Divider(height: 16),
+                          itemBuilder: (context, index) {
+                            if (index >= selectedTasks.length) {
+                              final event =
+                                  selectedEvents[index - selectedTasks.length];
+                              return eventTile(
+                                event,
+                                theme.textTheme.bodyLarge,
+                              );
+                            }
 
-                          final task = selectedTasks[index];
-                          return ListTile(
-                            onTap: () => _confirmCompleteTask(task),
-                            leading: Checkbox(
-                              value: task.isCompleted,
-                              onChanged: (value) {
-                                if (value == true) {
-                                  _confirmCompleteTask(task);
-                                }
-                              },
-                            ),
-                            title: Text(
-                              task.name,
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                            subtitle: Text(
-                              'Due ${task.dueDateLabel} at ${task.dueTimeLabel} - ${task.importanceLabel} - ${task.estimatedLabel}',
-                              style: task.isCompleted
-                                  ? theme.textTheme.bodyMedium?.copyWith(
-                                      decoration: TextDecoration.lineThrough,
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    )
-                                  : null,
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: () => _editTask(task),
-                                  tooltip: 'Edit task',
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete_outline),
-                                  onPressed: () {
-                                    _deleteTask(task);
-                                  },
-                                  tooltip: 'Delete task',
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                            return taskTile(
+                              selectedTasks[index],
+                              theme.textTheme.bodyLarge,
+                            );
+                          },
+                        ),
                       ),
               ),
             ),

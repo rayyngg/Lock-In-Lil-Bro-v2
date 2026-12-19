@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:lock_in_lil_bro/models/focus_session.dart';
 import 'package:lock_in_lil_bro/models/focus_session_reward.dart';
+import 'package:lock_in_lil_bro/models/reward_response.dart';
 
 class FocusSessionRepository {
   final SupabaseClient _client = Supabase.instance.client;
@@ -48,20 +49,6 @@ class FocusSessionRepository {
       },
     );
 
-    final row = _firstRpcRow(response);
-
-    return FocusSessionReward.fromMap(row);
-  }
-
-  Map<String, dynamic> _firstRpcRow(dynamic response) {
-    if (response is List && response.isNotEmpty) {
-      return Map<String, dynamic>.from(response.first as Map);
-    }
-
-    if (response is Map) {
-      return Map<String, dynamic>.from(response);
-    }
-
-    throw Exception('Unexpected RPC response: $response');
+    return FocusSessionReward.fromMap(firstRpcRow(response));
   }
 }

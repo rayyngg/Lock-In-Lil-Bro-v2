@@ -1,12 +1,8 @@
-import { generateJson, SoCLaaSError } from '../_shared/soclaas.ts';
+import { responses } from '../_shared/http.ts';
+import { generateJson } from '../_shared/soclaas.ts';
 import { validPlan } from '../_shared/validation.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const { preflight, jsonResponse, errorResponse } = responses('POST, OPTIONS');
 
 type BigBroRequest = {
   title?: string;
@@ -87,16 +83,6 @@ const bigBroPlanSchema = {
   required: ['plan_title', 'summary', 'subtasks'],
 };
 
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...corsHeaders,
-      'Content-Type': 'application/json',
-    },
-  });
-}
-
 function normalizeImportance(value?: string): string {
   const normalized = String(value ?? '').trim().toLowerCase();
 
@@ -113,14 +99,8 @@ function buildPrompt({
   current_date,
   revision_feedback,
   previous_plan,
-}: Required<
-  Pick<
-    BigBroRequest,
-    'title' | 'description' | 'importance' | 'due_date' | 'current_date'
-  >
-> &
+}: Required<Omit<BigBroRequest, 'revision_feedback' | 'previous_plan'>> &
   Pick<BigBroRequest, 'revision_feedback' | 'previous_plan'>) {
-
   const isRevision =
     revision_feedback &&
     revision_feedback.trim().length > 0 &&
@@ -207,19 +187,10 @@ Create a new plan from scratch.
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: corsHeaders,
-    });
-  }
+  if (req.method === 'OPTIONS') return preflight();
 
   if (req.method !== 'POST') {
-    return jsonResponse(
-      {
-        error: 'Method not allowed',
-      },
-      405,
-    );
+    return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
   try {
@@ -255,30 +226,15 @@ Deno.serve(async (req) => {
     const currentDate = body.current_date?.trim() ?? new Date().toISOString().slice(0, 10);
 
     if (!title) {
-      return jsonResponse(
-        {
-          error: 'Missing title.',
-        },
-        400,
-      );
+      return jsonResponse({ error: 'Missing title.' }, 400);
     }
 
     if (!description) {
-      return jsonResponse(
-        {
-          error: 'Missing description.',
-        },
-        400,
-      );
+      return jsonResponse({ error: 'Missing description.' }, 400);
     }
 
     if (!dueDate) {
-      return jsonResponse(
-        {
-          error: 'Missing due_date.',
-        },
-        400,
-      );
+      return jsonResponse({ error: 'Missing due_date.' }, 400);
     }
 
     const prompt = buildPrompt({
@@ -297,9 +253,6 @@ Deno.serve(async (req) => {
     );
     return jsonResponse(plan);
   } catch (error) {
-    if (error instanceof SoCLaaSError) {
-      return jsonResponse({ error: error.message }, error.status);
-    }
-    return jsonResponse({ error: 'Unexpected Edge Function error.' }, 500);
+    return errorResponse(error);
   }
 });

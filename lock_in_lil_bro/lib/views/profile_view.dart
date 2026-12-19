@@ -1,79 +1,49 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:lock_in_lil_bro/models/event.dart';
 import 'package:lock_in_lil_bro/models/task.dart';
 import 'package:lock_in_lil_bro/views/add_event_view.dart';
 import 'package:lock_in_lil_bro/views/add_task_view.dart';
-import 'package:lock_in_lil_bro/views/edit_event_dialog.dart';
-import 'package:lock_in_lil_bro/views/edit_task_dialog.dart';
-import 'package:lock_in_lil_bro/widget/add_task.dart';
+import 'package:lock_in_lil_bro/views/schedule_view.dart';
 
-class ProfileView extends StatefulWidget {
+class ProfileView extends ScheduleView {
   const ProfileView({
     super.key,
-    required this.tasks,
-    required this.events,
+    required super.tasks,
+    required super.events,
     required this.onTaskAdded,
     required this.onEventAdded,
-    required this.onTaskCompleted,
-    required this.onTaskDeleted,
-    required this.onEventDeleted,
-    this.onTasksChanged,
-    this.onEventsChanged,
+    required super.onTaskCompleted,
+    required super.onTaskDeleted,
+    required super.onEventDeleted,
+    super.onTasksChanged,
+    super.onEventsChanged,
   });
 
-  final List<Task> tasks;
-  final List<Event> events;
   final Future<void> Function(Task) onTaskAdded;
   final Future<void> Function(Event) onEventAdded;
-  final Future<void> Function(Task) onTaskCompleted;
-  final Future<void> Function(Task) onTaskDeleted;
-  final Future<void> Function(Event) onEventDeleted;
-  final Future<void> Function()? onTasksChanged;
-  final Future<void> Function()? onEventsChanged;
 
   @override
   State<ProfileView> createState() => _ProfileViewState();
 }
 
-class _ProfileViewState extends State<ProfileView> {
+class _ProfileViewState extends ScheduleViewState<ProfileView> {
   String _sortOption = 'Default';
 
-  int _importanceScore(TaskImportance importance) {
-    switch (importance) {
-      case TaskImportance.low:
-        return 1;
-      case TaskImportance.medium:
-        return 2;
-      case TaskImportance.high:
-        return 3;
-    }
-  }
-
   double _algorithmScore(Task task, List<Task> tasks) {
-    final today = DateTime.now();
-    final normalizedToday = DateTime(today.year, today.month, today.day);
-    final dueDate = DateTime(
-      task.dueDate.year,
-      task.dueDate.month,
-      task.dueDate.day,
-    );
-    final daysUntilDue = dueDate.difference(normalizedToday).inDays;
-    final maxDaysUntilDue = tasks
-        .map((task) {
-          final date = DateTime(
-            task.dueDate.year,
-            task.dueDate.month,
-            task.dueDate.day,
-          );
-          return date.difference(normalizedToday).inDays;
-        })
-        .reduce((maxDays, days) => days > maxDays ? days : maxDays);
+    final today = DateUtils.dateOnly(DateTime.now());
+    int daysRemaining(Task item) =>
+        DateUtils.dateOnly(item.dueDate).difference(today).inDays;
+
+    final daysUntilDue = daysRemaining(task);
+    final maxDaysUntilDue = tasks.map(daysRemaining).reduce(max);
     final maxEstimatedHours = tasks
         .map((task) => task.estimatedDuration.inMinutes / 60)
-        .reduce((maxHours, hours) => hours > maxHours ? hours : maxHours);
+        .reduce(max);
 
-    final importanceScore = _importanceScore(task.importance) / 3;
+    final importanceScore = task.importance.score / 3;
     final dueDateScore = maxDaysUntilDue <= 0
         ? 1.0
         : 1 - (daysUntilDue.clamp(0, maxDaysUntilDue) / maxDaysUntilDue);
@@ -143,92 +113,39 @@ class _ProfileViewState extends State<ProfileView> {
     }
   }
 
-  Future<void> _confirmCompleteTask(Task task) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Complete task'),
-          content: Text(
-            'Did you really complete "${task.name}"? This will remove it from your tasks.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Complete'),
-            ),
-          ],
-        );
-      },
+  Widget _addRow(String label, VoidCallback onPressed) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label),
+        IconButton(
+          icon: const Icon(Icons.add),
+          iconSize: 30,
+          color: Colors.black,
+          onPressed: onPressed,
+        ),
+      ],
     );
-
-    if (confirmed == true) {
-      await widget.onTaskCompleted(task);
-      setState(() {
-        widget.tasks.remove(task);
-      });
-    }
   }
 
-  Future<void> _deleteTask(Task task) async {
-    await widget.onTaskDeleted(task);
-    setState(() {
-      widget.tasks.remove(task);
-    });
-  }
-
-  Future<void> _deleteEvent(Event event) async {
-    await widget.onEventDeleted(event);
-    setState(() {
-      widget.events.remove(event);
-    });
-  }
-
-  Future<void> _editTask(Task task) async {
-    final didUpdate = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return EditTaskDialog(task: task);
-      },
+  Widget _dismissible(Object item, VoidCallback onDelete, Widget child) {
+    return Dismissible(
+      key: ObjectKey(item),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        color: Colors.red,
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      onDismissed: (_) => onDelete(),
+      child: child,
     );
-
-    if (didUpdate == true) {
-      await widget.onTasksChanged?.call();
-
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Task updated.')));
-    }
   }
 
-  Future<void> _editEvent(Event event) async {
-    final updatedEvent = await showDialog<Event?>(
-      context: context,
-      builder: (context) {
-        return EditEventDialog(event: event);
-      },
-    );
-
-    if (updatedEvent != null) {
-      await widget.onEventsChanged?.call();
-
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Event updated.')));
-    }
-  }
+  @override
+  String completionMessage(Task task) =>
+      'Did you really complete "${task.name}"? This will remove it from your tasks.';
 
   @override
   Widget build(BuildContext context) {
@@ -259,7 +176,7 @@ class _ProfileViewState extends State<ProfileView> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        AddTask(onPressed: () => _openAddTask(context)),
+                        _addRow('Add Task', () => _openAddTask(context)),
                         const SizedBox(height: 16),
                         Text(
                           'Your tasks',
@@ -317,68 +234,12 @@ class _ProfileViewState extends State<ProfileView> {
                                       const Divider(height: 16),
                                   itemBuilder: (context, index) {
                                     final task = sortedTasks[index];
-                                    return Dismissible(
-                                      key: ObjectKey(task),
-                                      direction: DismissDirection.endToStart,
-                                      background: Container(
-                                        alignment: Alignment.centerRight,
-                                        padding: const EdgeInsets.only(
-                                          right: 16,
-                                        ),
-                                        color: Colors.red,
-                                        child: const Icon(
-                                          Icons.delete,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      onDismissed: (_) => _deleteTask(task),
-                                      child: ListTile(
-                                        onTap: () => _confirmCompleteTask(task),
-                                        leading: Checkbox(
-                                          value: task.isCompleted,
-                                          onChanged: (value) {
-                                            if (value == true) {
-                                              _confirmCompleteTask(task);
-                                            }
-                                          },
-                                        ),
-                                        title: Text(
-                                          task.name,
-                                          style: theme.textTheme.titleMedium,
-                                        ),
-                                        subtitle: Text(
-                                          'Due ${task.dueDateLabel} at ${task.dueTimeLabel} - ${task.importanceLabel} - ${task.estimatedLabel}',
-                                          style: task.isCompleted
-                                              ? theme.textTheme.bodyMedium
-                                                    ?.copyWith(
-                                                      decoration: TextDecoration
-                                                          .lineThrough,
-                                                      color: theme
-                                                          .colorScheme
-                                                          .onSurfaceVariant,
-                                                    )
-                                              : null,
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.edit_outlined,
-                                              ),
-                                              onPressed: () => _editTask(task),
-                                              tooltip: 'Edit task',
-                                            ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.delete_outline,
-                                              ),
-                                              onPressed: () =>
-                                                  _deleteTask(task),
-                                              tooltip: 'Delete task',
-                                            ),
-                                          ],
-                                        ),
+                                    return _dismissible(
+                                      task,
+                                      () => deleteTask(task),
+                                      taskTile(
+                                        task,
+                                        theme.textTheme.titleMedium,
                                       ),
                                     );
                                   },
@@ -389,19 +250,7 @@ class _ProfileViewState extends State<ProfileView> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            const Text('Add Event'),
-                            IconButton(
-                              icon: const Icon(Icons.add),
-                              iconSize: 30,
-                              color: Colors.black,
-                              onPressed: () => _openAddEvent(context),
-                            ),
-                          ],
-                        ),
+                        _addRow('Add Event', () => _openAddEvent(context)),
                         const SizedBox(height: 16),
                         Text(
                           'Your events',
@@ -425,51 +274,12 @@ class _ProfileViewState extends State<ProfileView> {
                                       const Divider(height: 16),
                                   itemBuilder: (context, index) {
                                     final event = sortedEvents[index];
-                                    return Dismissible(
-                                      key: ObjectKey(event),
-                                      direction: DismissDirection.endToStart,
-                                      background: Container(
-                                        alignment: Alignment.centerRight,
-                                        padding: const EdgeInsets.only(
-                                          right: 16,
-                                        ),
-                                        color: Colors.red,
-                                        child: const Icon(
-                                          Icons.delete,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      onDismissed: (_) => _deleteEvent(event),
-                                      child: ListTile(
-                                        leading: const Icon(
-                                          Icons.event_available,
-                                        ),
-                                        title: Text(
-                                          event.name,
-                                          style: theme.textTheme.titleMedium,
-                                        ),
-                                        subtitle: Text(
-                                          '${event.dateLabel} at ${event.timeLabel}',
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.edit_outlined,
-                                              ),
-                                              onPressed: () => _editEvent(event),
-                                              tooltip: 'Edit event',
-                                            ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.delete_outline,
-                                              ),
-                                              onPressed: () => _deleteEvent(event),
-                                              tooltip: 'Delete event',
-                                            ),
-                                          ],
-                                        ),
+                                    return _dismissible(
+                                      event,
+                                      () => deleteEvent(event),
+                                      eventTile(
+                                        event,
+                                        theme.textTheme.titleMedium,
                                       ),
                                     );
                                   },

@@ -1,3 +1,4 @@
+import 'package:lock_in_lil_bro/models/reward_response.dart';
 import 'package:lock_in_lil_bro/models/task.dart';
 
 class TaskCompletionReward {
@@ -14,15 +15,8 @@ class TaskCompletionReward {
   factory TaskCompletionReward.fromMap(Map<String, dynamic> map) {
     return TaskCompletionReward(
       task: Task.fromMap(map),
-      creditsAwarded: _toInt(map['credits_awarded']),
-      totalCredits: _toInt(map['total_credits']),
+      creditsAwarded: parseCredits(map['credits_awarded']),
+      totalCredits: parseCredits(map['total_credits']),
     );
-  }
-
-  static int _toInt(dynamic value) {
-    if (value == null) return 0;
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    return int.tryParse(value.toString()) ?? 0;
   }
 }

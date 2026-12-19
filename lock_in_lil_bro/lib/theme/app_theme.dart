@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  static const green = Color(0xFF27A36B);
   static const darkGreen = Color(0xFF004C3A);
-  static const mint = Color(0xFFC0D8CD);
-  static const lime = Color(0xFFC9FF9F);
   static const charcoal = Color(0xFF36584C);
 
   static ThemeData fromColors({

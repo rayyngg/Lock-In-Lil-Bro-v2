@@ -14,31 +14,21 @@ class BroInsightService {
 
     final response = await _supabase.functions.invoke(
       'generate-bro-insight',
-      body: <String, dynamic>{
-        'force_refresh': forceRefresh,
-      },
+      body: <String, dynamic>{'force_refresh': forceRefresh},
     );
 
     final data = response.data;
 
-    if (data is Map<String, dynamic>) {
-      if (data['error'] != null) {
-        throw Exception(data['error']);
-      }
-
-      return data;
+    if (data is! Map) {
+      throw Exception('Invalid Bro insight response: $data');
     }
 
-    if (data is Map) {
-      final mappedData = Map<String, dynamic>.from(data);
-
-      if (mappedData['error'] != null) {
-        throw Exception(mappedData['error']);
-      }
-
-      return mappedData;
+    final result = data is Map<String, dynamic>
+        ? data
+        : Map<String, dynamic>.from(data);
+    if (result['error'] != null) {
+      throw Exception(result['error']);
     }
-
-    throw Exception('Invalid Bro insight response: $data');
+    return result;
   }
 }

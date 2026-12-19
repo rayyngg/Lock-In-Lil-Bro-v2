@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'package:lock_in_lil_bro/models/event.dart';
 
 class EventRepository {
@@ -31,9 +32,7 @@ class EventRepository {
         .select()
         .single();
 
-    return Event.fromMap(
-      Map<String, dynamic>.from(row),
-    );
+    return Event.fromMap(Map<String, dynamic>.from(row));
   }
 
   Future<Event> updateEventDetails({

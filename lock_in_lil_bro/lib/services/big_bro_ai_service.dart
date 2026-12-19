@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:lock_in_lil_bro/models/date_labels.dart';
+
 class BigBroAiService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
@@ -15,8 +17,8 @@ class BigBroAiService {
       'title': title,
       'description': description,
       'importance': importance,
-      'due_date': _formatDate(dueDate),
-      'current_date': _formatDate(DateTime.now()),
+      'due_date': dueDate.isoDate,
+      'current_date': DateTime.now().isoDate,
     };
 
     final cleanedRevisionFeedback = revisionFeedback?.trim();
@@ -45,13 +47,5 @@ class BigBroAiService {
     }
 
     throw Exception('Invalid Big Bro response: $data');
-  }
-
-  String _formatDate(DateTime date) {
-    final year = date.year.toString().padLeft(4, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-
-    return '$year-$month-$day';
   }
 }

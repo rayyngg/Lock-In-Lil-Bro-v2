@@ -2,21 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:lock_in_lil_bro/models/calendar_cosmetic.dart';
 import 'package:lock_in_lil_bro/models/event.dart';
 import 'package:lock_in_lil_bro/models/task.dart';
-import 'package:lock_in_lil_bro/models/calendar_cosmetic.dart';
 import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
-import 'package:lock_in_lil_bro/views/calendar_view.dart';
-import 'package:lock_in_lil_bro/views/profile_view.dart';
-import 'package:lock_in_lil_bro/views/focus_view.dart';
+import 'package:lock_in_lil_bro/services/event_repository.dart';
+import 'package:lock_in_lil_bro/services/task_reminder_service.dart';
+import 'package:lock_in_lil_bro/services/task_repository.dart';
+import 'package:lock_in_lil_bro/theme/app_theme.dart';
+import 'package:lock_in_lil_bro/views/auth_gate.dart';
 import 'package:lock_in_lil_bro/views/big_bro_view.dart';
 import 'package:lock_in_lil_bro/views/bro_insights_view.dart';
-import 'package:lock_in_lil_bro/services/event_repository.dart';
-import 'package:lock_in_lil_bro/services/task_repository.dart';
-import 'package:lock_in_lil_bro/services/task_reminder_service.dart';
-import 'package:lock_in_lil_bro/views/auth_gate.dart';
+import 'package:lock_in_lil_bro/views/calendar_view.dart';
+import 'package:lock_in_lil_bro/views/focus_view.dart';
+import 'package:lock_in_lil_bro/views/profile_view.dart';
 import 'package:lock_in_lil_bro/views/settings_view.dart';
-import 'package:lock_in_lil_bro/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -246,10 +246,6 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
-  Future<void> _refreshData() async {
-    await _loadData();
-  }
-
   void _onTapped(int index) {
     setState(() {
       _selectedIndex = index;
@@ -267,8 +263,8 @@ class _MyHomePageState extends State<MyHomePage> {
         onTaskCompleted: _completeTask,
         onTaskDeleted: _deleteTask,
         onEventDeleted: _deleteEvent,
-        onTasksChanged: _refreshData,
-        onEventsChanged: _refreshData,
+        onTasksChanged: _loadData,
+        onEventsChanged: _loadData,
       ),
       CalendarView(
         tasks: _tasks,
@@ -276,8 +272,8 @@ class _MyHomePageState extends State<MyHomePage> {
         onTaskCompleted: _completeTask,
         onTaskDeleted: _deleteTask,
         onEventDeleted: _deleteEvent,
-        onTasksChanged: _refreshData,
-        onEventsChanged: _refreshData,
+        onTasksChanged: _loadData,
+        onEventsChanged: _loadData,
       ),
       const FocusView(),
       BigBroView(onPlanAccepted: _loadData),

@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:lock_in_lil_bro/models/app_user_profile.dart';
+import 'package:lock_in_lil_bro/services/avatar_storage.dart';
 
 class ProfileService {
   static final SupabaseClient _client = Supabase.instance.client;
@@ -42,9 +41,7 @@ class ProfileService {
 
     final row = await _client
         .from('profiles')
-        .update({
-          'username': cleanedUsername,
-        })
+        .update({'username': cleanedUsername})
         .eq('id', user.id)
         .select()
         .single();
@@ -59,29 +56,11 @@ class ProfileService {
       throw Exception('No logged-in user.');
     }
 
-    final extension = _getExtension(imagePath);
-    final avatarPath =
-        '${user.id}/avatar_${DateTime.now().millisecondsSinceEpoch}$extension';
-
-    final contentType = _contentTypeForExtension(extension);
-
-    await _client.storage.from('avatars').upload(
-          avatarPath,
-          File(imagePath),
-          fileOptions: FileOptions(
-            upsert: true,
-            contentType: contentType,
-          ),
-        );
-
-    final avatarUrl = _client.storage.from('avatars').getPublicUrl(avatarPath);
+    final avatar = await uploadAvatar(_client, user.id, imagePath);
 
     final row = await _client
         .from('profiles')
-        .update({
-          'avatar_url': avatarUrl,
-          'avatar_path': avatarPath,
-        })
+        .update({'avatar_url': avatar.url, 'avatar_path': avatar.path})
         .eq('id', user.id)
         .select()
         .single();
@@ -110,37 +89,11 @@ class ProfileService {
 
     final row = await _client
         .from('profiles')
-        .update({
-          'avatar_url': null,
-          'avatar_path': null,
-        })
+        .update({'avatar_url': null, 'avatar_path': null})
         .eq('id', user.id)
         .select()
         .single();
 
     return AppUserProfile.fromMap(Map<String, dynamic>.from(row));
-  }
-
-  static String _getExtension(String path) {
-    final dotIndex = path.lastIndexOf('.');
-
-    if (dotIndex == -1) {
-      return '.jpg';
-    }
-
-    return path.substring(dotIndex).toLowerCase();
-  }
-
-  static String _contentTypeForExtension(String extension) {
-    switch (extension.toLowerCase()) {
-      case '.png':
-        return 'image/png';
-      case '.webp':
-        return 'image/webp';
-      case '.jpg':
-      case '.jpeg':
-      default:
-        return 'image/jpeg';
-    }
   }
 }

@@ -17,10 +17,7 @@ class DeviceService {
 
     final newDeviceId = const Uuid().v4();
 
-    await _storage.write(
-      key: _deviceIdKey,
-      value: newDeviceId,
-    );
+    await _storage.write(key: _deviceIdKey, value: newDeviceId);
 
     return newDeviceId;
   }
