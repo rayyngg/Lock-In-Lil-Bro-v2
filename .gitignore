@@ -1,0 +1,12 @@
+/Lock-in-Lil-Bro/
+/lock_in_lil_bro.zip
+/supabase/.temp/
+**/.env
+**/.env.*
+*.dump
+*.backup
+*.apk
+*.aab
+*.jks
+*.keystore
+**/key.properties

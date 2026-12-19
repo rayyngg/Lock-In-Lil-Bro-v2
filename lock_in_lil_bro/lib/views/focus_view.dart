@@ -1,0 +1,364 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'package:lock_in_lil_bro/models/focus_session.dart';
+import 'package:lock_in_lil_bro/services/focus_mode_service.dart';
+import 'package:lock_in_lil_bro/services/focus_session_repository.dart';
+
+class FocusView extends StatefulWidget {
+  const FocusView({super.key});
+
+  @override
+  State<FocusView> createState() => _FocusViewState();
+}
+
+class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
+  final FocusSessionRepository _repository = FocusSessionRepository();
+
+  final List<FocusSession> _sessions = [];
+
+  Timer? _timer;
+  DateTime? _focusStartedAt;
+  FocusSession? _activeSession;
+
+  Duration _elapsed = Duration.zero;
+
+  bool _isLoading = true;
+  bool _isFocusActive = false;
+
+  int? _previousDndFilter;
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+    _loadSessions();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_isFocusActive) {
+      return;
+    }
+
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        FocusModeService.startLockTask().catchError((error) {
+          debugPrint('Could not reapply lock task after app resume: $error');
+        }),
+      );
+    }
+  }
+
+  Future<void> _loadSessions() async {
+    try {
+      final sessions = await _repository.fetchSessions();
+
+      if (!mounted) return;
+
+      setState(() {
+        _sessions.clear();
+        _sessions.addAll(sessions);
+        _isLoading = false;
+      });
+    } catch (error) {
+      debugPrint('Error loading focus sessions: $error');
+
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _startFocus() async {
+    final hasPermission = await FocusModeService.hasDndPermission();
+
+    if (!hasPermission) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please grant Do Not Disturb access, then return and start Focus Mode again.',
+          ),
+        ),
+      );
+
+      await FocusModeService.openDndSettings();
+      return;
+    }
+
+    try {
+      final session = await _repository.startSession();
+
+      final previousFilter = await FocusModeService.enableDnd();
+
+      try {
+        await FocusModeService.startLockTask();
+      } catch (error) {
+        debugPrint('Could not start lock task / screen pinning: $error');
+      }
+
+      final startedAt = DateTime.now();
+
+      _timer?.cancel();
+
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (_focusStartedAt == null) return;
+
+        setState(() {
+          _elapsed = DateTime.now().difference(_focusStartedAt!);
+        });
+      });
+
+      if (!mounted) return;
+
+      setState(() {
+        _activeSession = session;
+        _focusStartedAt = startedAt;
+        _elapsed = Duration.zero;
+        _isFocusActive = true;
+        _previousDndFilter = previousFilter;
+      });
+    } catch (error) {
+      debugPrint('Error starting focus mode: $error');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not start Focus Mode: $error')),
+      );
+    }
+  }
+
+  Future<void> _stopFocus({bool silent = false}) async {
+    if (_activeSession == null || _focusStartedAt == null) {
+      return;
+    }
+
+    final duration = DateTime.now().difference(_focusStartedAt!);
+
+    _timer?.cancel();
+
+    try {
+      try {
+        await FocusModeService.disableDnd(previousFilter: _previousDndFilter);
+      } catch (error) {
+        debugPrint('Could not disable DND: $error');
+      }
+
+      try {
+        await FocusModeService.stopLockTask();
+      } catch (error) {
+        debugPrint('Could not stop lock task / screen pinning: $error');
+      }
+
+      final reward = await _repository.endSessionAndAward(
+        sessionId: _activeSession!.id,
+        duration: duration,
+      );
+
+      final completedSession = reward.session;
+
+      if (!mounted) return;
+
+      setState(() {
+        _isFocusActive = false;
+        _activeSession = null;
+        _focusStartedAt = null;
+        _elapsed = Duration.zero;
+        _previousDndFilter = null;
+
+        _sessions.removeWhere((session) => session.id == completedSession.id);
+        _sessions.insert(0, completedSession);
+      });
+
+      if (!silent) {
+        if (reward.creditsAwarded > 0) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Successful focus session! +${reward.creditsAwarded} Bro Coins. Total: ${reward.totalCredits}',
+              ),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Focus session saved. Reach 30 minutes to earn Bro Coins.',
+              ),
+            ),
+          );
+        }
+      }
+    } catch (error) {
+      debugPrint('Error stopping focus mode: $error');
+
+      if (!mounted) return;
+
+      if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not stop Focus Mode: $error')),
+        );
+      }
+    }
+  }
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final seconds = duration.inSeconds.remainder(60);
+
+    final hh = hours.toString().padLeft(2, '0');
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+
+    return '$hh:$mm:$ss';
+  }
+
+  String _formatDateTime(DateTime dateTime) {
+    final month = dateTime.month.toString().padLeft(2, '0');
+    final day = dateTime.day.toString().padLeft(2, '0');
+    final year = dateTime.year.toString();
+
+    final hour = dateTime.hour.toString().padLeft(2, '0');
+    final minute = dateTime.minute.toString().padLeft(2, '0');
+
+    return '$month/$day/$year $hour:$minute';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Column(
+                children: [
+                  Text('Focus Mode', style: theme.textTheme.headlineMedium),
+                  const SizedBox(height: 3),
+                  Container(
+                    width: 150,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF004C3A),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 28),
+
+            Icon(
+              _isFocusActive ? Icons.lock_rounded : Icons.lock_open_rounded,
+              size: 190,
+              color: theme.colorScheme.primary,
+            ),
+
+            const SizedBox(height: 18),
+
+            Text(
+              _formatDuration(_elapsed),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'DM Sans',
+                fontSize: 50,
+                height: 1,
+                fontWeight: FontWeight.w400,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            Center(
+              child: FilledButton(
+                onPressed: _isFocusActive ? _stopFocus : _startFocus,
+                style: FilledButton.styleFrom(minimumSize: const Size(176, 64)),
+                child: Text(_isFocusActive ? 'Locked In' : 'Lock In'),
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
+            Text('History', style: theme.textTheme.headlineSmall),
+
+            const SizedBox(height: 8),
+
+            Expanded(
+              child: _sessions.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No focus sessions yet.',
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _sessions.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) {
+                        final session = _sessions[index];
+
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary,
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              backgroundColor: Colors.black,
+                              foregroundColor: theme.colorScheme.primary,
+                              child: const Icon(Icons.schedule),
+                            ),
+                            title: Text(
+                              session.durationLabel,
+                              style: theme.textTheme.titleLarge,
+                            ),
+                            subtitle: Text(
+                              'Started ${_formatDateTime(session.startedAt)}',
+                            ),
+                            trailing: session.endedAt == null
+                                ? const Text('Active')
+                                : session.broCoinsAwarded > 0
+                                ? Text('+${session.broCoinsAwarded} 🪙')
+                                : null,
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
