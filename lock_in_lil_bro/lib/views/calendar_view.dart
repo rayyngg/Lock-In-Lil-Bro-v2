@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:lock_in_lil_bro/models/calendar_cosmetic.dart';
+import 'package:lock_in_lil_bro/models/event.dart';
 import 'package:lock_in_lil_bro/models/task.dart';
 import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
 import 'package:lock_in_lil_bro/views/schedule_view.dart';
@@ -141,231 +142,250 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            SliverToBoxAdapter(
+              child: _buildCalendarHeader(
+                theme,
+                monthLabel,
+                tasksByDate,
+                eventsByDate,
+              ),
+            ),
+          ],
+          body: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: selectedTasks.isEmpty && selectedEvents.isEmpty
+                ? ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      Text(
+                        'No tasks or events yet.',
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'When you add tasks or events in Profile, they can appear here on the selected date.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  )
+                : Material(
+                    type: MaterialType.transparency,
+                    child: ListView.separated(
+                      itemCount: selectedTasks.length + selectedEvents.length,
+                      separatorBuilder: (_, _) => const Divider(height: 16),
+                      itemBuilder: (context, index) {
+                        if (index >= selectedTasks.length) {
+                          final event =
+                              selectedEvents[index - selectedTasks.length];
+                          return eventTile(event, theme.textTheme.bodyLarge);
+                        }
+
+                        return taskTile(
+                          selectedTasks[index],
+                          theme.textTheme.bodyLarge,
+                        );
+                      },
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCalendarHeader(
+    ThemeData theme,
+    String monthLabel,
+    Map<DateTime, List<Task>> tasksByDate,
+    Map<DateTime, List<Event>> eventsByDate,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  onPressed: _goToPreviousMonth,
-                  icon: const Icon(Icons.chevron_left),
-                  tooltip: 'Previous month',
-                ),
-                Text(
+            IconButton(
+              onPressed: _goToPreviousMonth,
+              icon: const Icon(Icons.chevron_left),
+              tooltip: 'Previous month',
+            ),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
                   monthLabel,
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                IconButton(
-                  onPressed: _goToNextMonth,
-                  icon: const Icon(Icons.chevron_right),
-                  tooltip: 'Next month',
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            GridView.count(
-              crossAxisCount: 7,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final weekday in _weekDays)
-                  Center(
-                    child: Text(
-                      weekday,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: _cosmetic.surfaceColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              padding: const EdgeInsets.all(12),
-              child: GridView.count(
-                crossAxisCount: 7,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                children: _buildMonthCells().map((date) {
-                  if (date == null) {
-                    return const SizedBox.shrink();
-                  }
-
-                  final isToday = DateUtils.isSameDay(date, DateTime.now());
-                  final isSelected = DateUtils.isSameDay(date, _selectedDate);
-                  final isCurrentMonth = date.month == _visibleMonth.month;
-
-                  final hasTasks = tasksByDate.containsKey(
-                    DateUtils.dateOnly(date),
-                  );
-                  final hasEvents = eventsByDate.containsKey(
-                    DateUtils.dateOnly(date),
-                  );
-
-                  return GestureDetector(
-                    onTap: isCurrentMonth
-                        ? () => setState(() {
-                            _selectedDate = date;
-                          })
-                        : null,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? _cosmetic.primaryColor
-                            : isToday
-                            ? _cosmetic.accentColor.withValues(alpha: 0.35)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected
-                              ? _cosmetic.primaryColor
-                              : isCurrentMonth
-                              ? theme.colorScheme.outline
-                              : theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.12,
-                                ),
-                        ),
-                      ),
-                      child: Stack(
-                        children: [
-                          Align(
-                            alignment: Alignment.center,
-                            child: Text(
-                              '${date.day}',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: isCurrentMonth
-                                    ? isSelected
-                                          ? theme.colorScheme.onPrimary
-                                          : theme.colorScheme.onSurface
-                                    : theme.colorScheme.onSurface.withValues(
-                                        alpha: 0.40,
-                                      ),
-                                fontWeight: isSelected || isToday
-                                    ? FontWeight.w700
-                                    : FontWeight.normal,
-                              ),
-                            ),
-                          ),
-                          if (hasTasks || hasEvents)
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 6),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (hasTasks)
-                                      Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? theme.colorScheme.onPrimary
-                                              : _cosmetic.primaryColor,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                    if (hasTasks && hasEvents)
-                                      const SizedBox(width: 3),
-                                    if (hasEvents)
-                                      Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? theme.colorScheme.onPrimary
-                                              : _cosmetic.accentColor,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
               ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Selected date',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${_monthNames[_selectedDate.month - 1]} ${_selectedDate.day}, ${_selectedDate.year}',
-              style: theme.textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: selectedTasks.isEmpty && selectedEvents.isEmpty
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'No tasks or events yet.',
-                            style: theme.textTheme.bodyLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'When you add tasks or events in Profile, they can appear here on the selected date.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      )
-                    : Material(
-                        type: MaterialType.transparency,
-                        child: ListView.separated(
-                          itemCount:
-                              selectedTasks.length + selectedEvents.length,
-                          separatorBuilder: (_, _) => const Divider(height: 16),
-                          itemBuilder: (context, index) {
-                            if (index >= selectedTasks.length) {
-                              final event =
-                                  selectedEvents[index - selectedTasks.length];
-                              return eventTile(
-                                event,
-                                theme.textTheme.bodyLarge,
-                              );
-                            }
-
-                            return taskTile(
-                              selectedTasks[index],
-                              theme.textTheme.bodyLarge,
-                            );
-                          },
-                        ),
-                      ),
-              ),
+            IconButton(
+              onPressed: _goToNextMonth,
+              icon: const Icon(Icons.chevron_right),
+              tooltip: 'Next month',
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        GridView.count(
+          crossAxisCount: 7,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          primary: false,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (final weekday in _weekDays)
+              Center(
+                child: Text(
+                  weekday,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: _cosmetic.surfaceColor,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          padding: const EdgeInsets.all(12),
+          child: GridView.count(
+            crossAxisCount: 7,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            primary: false,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: _buildMonthCells().map((date) {
+              if (date == null) {
+                return const SizedBox.shrink();
+              }
+
+              final isToday = DateUtils.isSameDay(date, DateTime.now());
+              final isSelected = DateUtils.isSameDay(date, _selectedDate);
+              final isCurrentMonth = date.month == _visibleMonth.month;
+
+              final hasTasks = tasksByDate.containsKey(
+                DateUtils.dateOnly(date),
+              );
+              final hasEvents = eventsByDate.containsKey(
+                DateUtils.dateOnly(date),
+              );
+
+              return GestureDetector(
+                onTap: isCurrentMonth
+                    ? () => setState(() {
+                        _selectedDate = date;
+                      })
+                    : null,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? _cosmetic.primaryColor
+                        : isToday
+                        ? _cosmetic.accentColor.withValues(alpha: 0.35)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isSelected
+                          ? _cosmetic.primaryColor
+                          : isCurrentMonth
+                          ? theme.colorScheme.outline
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  child: Stack(
+                    children: [
+                      Align(
+                        alignment: Alignment.center,
+                        child: Text(
+                          '${date.day}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: isCurrentMonth
+                                ? isSelected
+                                      ? theme.colorScheme.onPrimary
+                                      : theme.colorScheme.onSurface
+                                : theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.40,
+                                  ),
+                            fontWeight: isSelected || isToday
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                      if (hasTasks || hasEvents)
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (hasTasks)
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? theme.colorScheme.onPrimary
+                                          : _cosmetic.primaryColor,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                if (hasTasks && hasEvents)
+                                  const SizedBox(width: 3),
+                                if (hasEvents)
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? theme.colorScheme.onPrimary
+                                          : _cosmetic.accentColor,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Selected date',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${_monthNames[_selectedDate.month - 1]} ${_selectedDate.day}, ${_selectedDate.year}',
+          style: theme.textTheme.bodyLarge,
+        ),
+        const SizedBox(height: 12),
+      ],
     );
   }
 }

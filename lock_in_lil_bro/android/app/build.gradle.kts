@@ -16,14 +16,10 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.lock_in_lil_bro"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // Install the offline QA build alongside the normal app.
-        if (providers.gradleProperty("offlineQa").orNull == "true") {
-            applicationIdSuffix = ".qa"
-        }
+        // Derive the QA package from Flutter's actual target, including Windows paths.
+        val target = project.findProperty("target")?.toString()?.replace('\\', '/')
+        val offlineQa = target == "tool/qa.dart" || target?.endsWith("/tool/qa.dart") == true
+        applicationId = if (offlineQa) "com.example.lock_in_lil_bro.qa" else "com.example.lock_in_lil_bro"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

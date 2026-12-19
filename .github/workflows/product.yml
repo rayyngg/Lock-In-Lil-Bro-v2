@@ -84,7 +84,9 @@ jobs:
           java-version: 17
       - uses: ./.github/actions/flutter
       - name: Compile the application
-        run: flutter build apk --debug --no-pub
+        run: |
+          flutter build apk --debug --no-pub
+          jq -e '.applicationId == "com.example.lock_in_lil_bro"' build/app/outputs/apk/debug/output-metadata.json
       - name: Enable emulator acceleration
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
@@ -101,9 +103,9 @@ jobs:
 
       - name: Build offline QA APK
         if: github.event_name == 'push'
-        env:
-          ORG_GRADLE_PROJECT_offlineQa: "true"
-        run: flutter build apk --debug --no-pub --target tool/qa.dart
+        run: |
+          flutter build apk --debug --no-pub --target tool/qa.dart
+          jq -e '.applicationId == "com.example.lock_in_lil_bro.qa"' build/app/outputs/apk/debug/output-metadata.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.event_name == 'push'
         with:

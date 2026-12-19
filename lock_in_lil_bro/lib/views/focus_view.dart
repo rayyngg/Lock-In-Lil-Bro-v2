@@ -251,111 +251,125 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Focus Mode', style: theme.textTheme.headlineMedium),
-                  const SizedBox(height: 3),
-                  Container(
-                    width: 150,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF004C3A),
-                      borderRadius: BorderRadius.circular(8),
+                  Center(
+                    child: Column(
+                      children: [
+                        Text(
+                          'Focus Mode',
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 3),
+                        Container(
+                          width: 150,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF004C3A),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+
+                  const SizedBox(height: 28),
+
+                  Icon(
+                    _isFocusActive
+                        ? Icons.lock_rounded
+                        : Icons.lock_open_rounded,
+                    size: 190,
+                    color: theme.colorScheme.primary,
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  Text(
+                    _formatDuration(_elapsed),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'DM Sans',
+                      fontSize: 50,
+                      height: 1,
+                      fontWeight: FontWeight.w400,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Center(
+                    child: FilledButton(
+                      onPressed: _isFocusActive ? _stopFocus : _startFocus,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(176, 64),
+                      ),
+                      child: Text(_isFocusActive ? 'Locked In' : 'Lock In'),
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  Text('History', style: theme.textTheme.headlineSmall),
+
+                  const SizedBox(height: 8),
                 ],
               ),
             ),
+            if (_sessions.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(
+                    'No focus sessions yet.',
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ),
+              )
+            else
+              SliverList.separated(
+                itemCount: _sessions.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final session = _sessions[index];
 
-            const SizedBox(height: 28),
-
-            Icon(
-              _isFocusActive ? Icons.lock_rounded : Icons.lock_open_rounded,
-              size: 190,
-              color: theme.colorScheme.primary,
-            ),
-
-            const SizedBox(height: 18),
-
-            Text(
-              _formatDuration(_elapsed),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: 'DM Sans',
-                fontSize: 50,
-                height: 1,
-                fontWeight: FontWeight.w400,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            Center(
-              child: FilledButton(
-                onPressed: _isFocusActive ? _stopFocus : _startFocus,
-                style: FilledButton.styleFrom(minimumSize: const Size(176, 64)),
-                child: Text(_isFocusActive ? 'Locked In' : 'Lock In'),
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            Text('History', style: theme.textTheme.headlineSmall),
-
-            const SizedBox(height: 8),
-
-            Expanded(
-              child: _sessions.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No focus sessions yet.',
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: _sessions.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final session = _sessions[index];
-
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary,
-                            borderRadius: BorderRadius.circular(28),
-                          ),
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              backgroundColor: Colors.black,
-                              foregroundColor: theme.colorScheme.primary,
-                              child: const Icon(Icons.schedule),
-                            ),
-                            title: Text(
-                              session.durationLabel,
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            subtitle: Text(
-                              'Started ${_formatDateTime(session.startedAt)}',
-                            ),
-                            trailing: session.endedAt == null
-                                ? const Text('Active')
-                                : session.broCoinsAwarded > 0
-                                ? Text('+${session.broCoinsAwarded} 🪙')
-                                : null,
-                          ),
-                        );
-                      },
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
                     ),
-            ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: Colors.black,
+                        foregroundColor: theme.colorScheme.primary,
+                        child: const Icon(Icons.schedule),
+                      ),
+                      title: Text(
+                        session.durationLabel,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      subtitle: Text(
+                        'Started ${_formatDateTime(session.startedAt)}',
+                      ),
+                      trailing: session.endedAt == null
+                          ? const Text('Active')
+                          : session.broCoinsAwarded > 0
+                          ? Text('+${session.broCoinsAwarded} 🪙')
+                          : null,
+                    ),
+                  );
+                },
+              ),
           ],
         ),
       ),

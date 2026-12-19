@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -72,6 +74,33 @@ void main() {
       await expectLater(ProfileService.updateUsername('  '), throwsException);
       expect(server.profile['username'], 'Sam');
       expect(server.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+    },
+  );
+
+  test(
+    'avatar upload and removal use the same account-specific storage path',
+    () async {
+      await server.signIn();
+      final updated = await ProfileService.updateAvatar(
+        'assets/images/lock_leaf_logo.png',
+      );
+      final path = updated.avatarPath!;
+      expect(path, startsWith('${TestBackend.userId}/avatar_'));
+      expect(path, endsWith('.png'));
+      expect(updated.avatarUrl, endsWith('/object/public/avatars/$path'));
+      final upload = server.requests.first;
+      expect(upload.url.path, '/storage/v1/object/avatars/$path');
+      expect(
+        latin1.decode(upload.bodyBytes).toLowerCase(),
+        contains('content-type: image/png'),
+      );
+      final removed = await ProfileService.removeAvatar();
+      expect(removed.avatarUrl, isNull);
+      expect(removed.avatarPath, isNull);
+      final deletion = server.requests.singleWhere((r) => r.method == 'DELETE');
+      expect(jsonDecode(deletion.body), {
+        'prefixes': [path],
+      });
     },
   );
 }

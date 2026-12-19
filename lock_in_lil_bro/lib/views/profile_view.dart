@@ -201,29 +201,33 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
                               'Rank by:',
                               style: theme.textTheme.titleMedium,
                             ),
-                            DropdownButton<String>(
-                              value: _sortOption,
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'Default',
-                                  child: Text('Default'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Due date',
-                                  child: Text('Due date'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Algorithm',
-                                  child: Text('Recommended'),
-                                ),
-                              ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    _sortOption = value;
-                                  });
-                                }
-                              },
+                            Flexible(
+                              child: DropdownButton<String>(
+                                isExpanded: true,
+                                alignment: AlignmentDirectional.centerEnd,
+                                value: _sortOption,
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'Default',
+                                    child: Text('Default'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'Due date',
+                                    child: Text('Due date'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'Algorithm',
+                                    child: Text('Recommended'),
+                                  ),
+                                ],
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    setState(() {
+                                      _sortOption = value;
+                                    });
+                                  }
+                                },
+                              ),
                             ),
                           ],
                         ),

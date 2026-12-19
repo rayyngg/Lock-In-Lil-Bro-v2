@@ -55,8 +55,11 @@ void main() {
     fail('Screen did not settle after 120 frames');
   }
 
-  Future<void> open(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(390, 844),
+  }) async {
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MyApp());
     await settle(tester);
@@ -194,4 +197,20 @@ void main() {
       expect(notifications.where((c) => c.method == 'cancel'), hasLength(10));
     },
   );
+
+  testWidgets('compact phones can reach each section without layout errors', (
+    tester,
+  ) async {
+    await open(tester, size: const Size(360, 640));
+    for (final (icon, label) in [
+      (Icons.calendar_month, 'Selected date'),
+      (Icons.lock, 'Lock In'),
+      (Icons.psychology, 'Choose date'),
+      (Icons.insights_outlined, 'Cached'),
+      (Icons.person, 'Your tasks'),
+    ]) {
+      await tap(tester, find.byIcon(icon));
+      expect(find.text(label), findsOneWidget);
+    }
+  });
 }

@@ -51,7 +51,7 @@ class TestBackend {
     final path = request.url.path;
     final route = '${request.method} $path';
     final query = request.url.queryParameters;
-    final body = request.body.isEmpty ? null : jsonDecode(request.body);
+
     http.Response json(Object? value, [int status = 200]) => http.Response(
       jsonEncode(value),
       status,
@@ -88,7 +88,13 @@ class TestBackend {
       unexpected.add('Missing session for $route');
       return json({'message': 'Missing session'}, 401);
     }
+    if (route.startsWith('POST /storage/v1/object/avatars/')) {
+      return json({'Key': path.substring('/storage/v1/object/'.length)});
+    }
+    final body = request.body.isEmpty ? null : jsonDecode(request.body);
     switch (route) {
+      case 'DELETE /storage/v1/object/avatars':
+        return json([]);
       case 'GET /rest/v1/profiles':
         return json(
           request.headers['accept']?.contains('vnd.pgrst.object') == true
