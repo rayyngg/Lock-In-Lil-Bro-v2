@@ -54,6 +54,7 @@ void main() {
     server.profile['credits'] = 600;
     server.profile['username'] = 'Tester';
     server.tasks.clear();
+    server.taskPayments.clear();
     server.events.clear();
     server.sessions.clear();
     server.owned.retainAll({'green'});
@@ -259,6 +260,29 @@ void main() {
     expect(find.text('100'), findsOneWidget);
     expect(server.profile['credits'], 100);
   });
+
+  for (final (name, late, payments, expected) in [
+    ('On time', false, 9, '+1 Bro Coin. Total: 601'),
+    ('Capped', false, 10, '10 task coins in the last 24 hours'),
+    ('Late', true, 0, 'Late tasks earn no Bro Coins'),
+  ]) {
+    testWidgets('task feedback for $name', (tester) async {
+      final now = DateTime.now().toUtc();
+      server.taskPayments.addAll(List.filled(payments, now));
+      server.tasks.add({
+        'id': 'item',
+        'user_id': TestBackend.userId,
+        'name': name,
+        'is_completed': false,
+        'due_date': now.add(Duration(minutes: late ? -1 : 1)).toIso8601String(),
+      });
+      await open(tester);
+      await tap(tester, find.text(name));
+      await tap(tester, find.text('Complete'));
+      expect(find.textContaining(expected), findsOneWidget);
+      expect(server.tasks.single['is_completed'], isTrue);
+    });
+  }
 
   testWidgets(
     'rejected completion and deletion keep the task available for retry',

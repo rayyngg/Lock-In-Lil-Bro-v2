@@ -31,10 +31,17 @@ grant execute on function public.complete_task_and_award(uuid),
   public.complete_focus_session_and_award(uuid,integer) to anon;
 \ir ../migrations/20261219180000_restrict_credit_writes.sql
 
+\ir ../migrations/20261220070300_server_rewards.sql
+
 insert into auth.users values
   ('00000000-0000-4000-8000-000000000001'),
   ('00000000-0000-4000-8000-000000000002');
 \ir credit_permissions.sql
+\ir rewards.sql
+-- Simulate elapsed server time without sleeping in CI.
+insert into focus_sessions (user_id, started_at, created_at)
+  select id, now() - interval '30 minutes', now() - interval '30 minutes'
+  from profiles where username = 'Student1';
 insert into tasks (user_id, name, due_date, estimated_minutes)
   select id, 'Study', now() + interval '14 minutes 59 seconds', 30 from auth.users;
 
@@ -52,12 +59,12 @@ begin
   end if;
   select id into strict item from tasks where name = 'Study';
   select * into strict reward from complete_task_and_award(item);
-  if reward.credits_awarded is distinct from 2 or reward.total_credits is distinct from 2
+  if reward.credits_awarded is distinct from 1 or reward.total_credits is distinct from 1
      or reward.is_completed is not true then
     raise exception 'Incorrect task payout or completion';
   end if;
   select * into strict reward from complete_task_and_award(item);
-  if reward.credits_awarded is distinct from 0 or reward.total_credits is distinct from 2 then
+  if reward.credits_awarded is distinct from 0 or reward.total_credits is distinct from 1 then
     raise exception 'Repeated task completion changed balance';
   end if;
   insert into tasks (name, due_date, estimated_minutes)
@@ -69,7 +76,7 @@ begin
     values (auth.uid(), now() - interval '1799 seconds', 0) returning id into session_id;
   select * into strict reward from complete_focus_session_and_award(session_id, 1799);
   if reward.credits_awarded is distinct from 0 then raise exception 'Short focus rewarded'; end if;
-  insert into focus_sessions (started_at) values (now() - interval '30 minutes') returning id into session_id;
+  select id into strict session_id from focus_sessions where ended_at is null;
   begin
     perform complete_focus_session_with_disruptions(session_id, 1800, -1);
     raise exception 'Negative disruption count accepted';
@@ -80,17 +87,18 @@ begin
   if not completed @> '{"credits_awarded":30,"disruption_count":3}' or completed->>'ended_at' is null then
     raise exception '30 minute session lost disruptions or reward';
   end if;
-  update focus_sessions set disruption_count = 7 where id = session_id;
-  if found then raise exception 'Closed session disruption count was editable'; end if;
+  if has_column_privilege('authenticated','focus_sessions','disruption_count','UPDATE') then
+    raise exception 'Direct disruption edits allowed';
+  end if;
   completed := complete_focus_session_with_disruptions(session_id, 3600, 7);
-  if not completed @> '{"credits_awarded":0,"total_credits":32,"disruption_count":3,"duration_seconds":1800}'
+  if not completed @> '{"credits_awarded":0,"total_credits":31,"disruption_count":3,"duration_seconds":1800}'
      or (select disruption_count from focus_sessions where id = session_id) is distinct from 3
      or (select count(*) from credit_transactions) <> 4 then
     raise exception 'Retry changed the session or reward';
   end if;
   update profiles set email = 'student@example.invalid', username = 'Student1',
     current_device_id = 'another-device' where id = auth.uid();
-  if not found or (select credits from profiles) <> 32 then
+  if not found or (select credits from profiles) <> 31 then
     raise exception 'Login profile refresh failed or changed the earned balance';
   end if;
   perform set_config('test.other_session', session_id::text, true);
@@ -122,7 +130,7 @@ begin
 end $$;
 -- Simulate two old purchases with only one color still present on this device.
 insert into credit_transactions (user_id, amount, balance_after, reason)
-  select id, 1568, 1600, 'task_completed' from profiles where username = 'Student1';
+  select id, 1569, 1600, 'task_completed' from profiles where username = 'Student1';
 update profiles set credits = 600 where username = 'Student1';
 
 set local role authenticated;

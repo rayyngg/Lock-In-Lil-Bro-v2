@@ -206,23 +206,21 @@ class _MyHomePageState extends State<MyHomePage> {
 
       if (!mounted) return;
 
-      if (reward.creditsAwarded > 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Task complete! +${reward.creditsAwarded} Bro Coins. Total: ${reward.totalCredits}',
-            ),
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Task complete! No Bro Coins because the deadline was too close or overdue.',
-            ),
-          ),
-        );
-      }
+      final completed = reward.task;
+      final message = switch (reward.creditsAwarded) {
+        1 => 'Task complete! +1 Bro Coin. Total: ${reward.totalCredits}',
+        > 1 =>
+          'Task complete! +${reward.creditsAwarded} Bro Coins. Total: ${reward.totalCredits}',
+        _ when completed.broCoinsAwarded > 0 =>
+          'Task complete! Your reward was already credited.',
+        _ when completed.completedAt?.isAfter(completed.dueDate) == true =>
+          'Task complete! Late tasks earn no Bro Coins.',
+        _ =>
+          'Task complete! You reached the limit of 10 task coins in the last 24 hours.',
+      };
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       debugPrint('Error completing task: $error');
 

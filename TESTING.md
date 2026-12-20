@@ -66,6 +66,14 @@ During active focus, leaving the foreground counts once until the next resume. A
 
 The [credit migration](lock_in_lil_bro/supabase/migrations/20261219180000_restrict_credit_writes.sql) requires the server-backed cosmetic shop. Release the updated app and coordinate upgrades before enforcing the new grants. Older builds debit the profile directly and will fail to buy colors after this change. They can still create tasks and start focus sessions with explicit zero values.
 
-The migration changes permissions and policies only. Existing balances, purchase records and reward formulas remain intact. [The database tests](lock_in_lil_bro/supabase/tests/credit_permissions.sql) cover the profile creation and upsert requests, restricted balance and ledger writes, and ownership checks. The test setup reproduces hosted role grants before applying the migration.
+The migration changes permissions and policies only. The permissions migration leaves existing balances, purchase records and reward formulas intact. [The database tests](lock_in_lil_bro/supabase/tests/credit_permissions.sql) cover the profile creation and upsert requests, restricted balance and ledger writes, and ownership checks. The test setup reproduces hosted role grants before applying the migration.
 
 For release verification, use a staging account. Sign up, edit the username and avatar, then sign in again. Complete a task and a qualifying focus session and verify each payout appears once. Purchase a color, reload the shop, and confirm the debit persists across sign-in. Check that both manual tasks and Big Bro subtasks start unpaid.
+
+## Reward calculations
+
+Apply [the reward migration](lock_in_lil_bro/supabase/migrations/20261220070300_server_rewards.sql) after the credit permissions migration. Both focus endpoints use the same calculation. New rewards follow these rules without rewriting existing balances or sessions.
+
+- Completing a task by its current deadline earns one Bro Coin, up to 10 task coins per account in a rolling 24 hours. Payments exactly 24 hours old expire. Earlier task payments in the window count toward the limit, including those made under the previous formula. Spending coins and deleting tasks do not restore eligibility. Late or capped tasks still complete.
+- A focus session earns one coin per full minute once it reaches 30 eligible minutes. The server limits the duration to the time since it created the session. The app stops its stopwatch before saving so retry delays do not extend the session. For overlapping devices, only time since the last positive focus payout is eligible. Focus payments are independent of the task cap.
+- The [reward tests](lock_in_lil_bro/supabase/tests/rewards.sql) use synthetic timestamps within a transaction. They check exact deadlines, expiry, account isolation, delayed saves, inflated durations, partial minutes and overlapping sessions. The offline QA app simulates elapsed time. Run the database suite for server enforcement.

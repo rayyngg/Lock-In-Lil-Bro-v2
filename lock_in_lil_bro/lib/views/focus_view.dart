@@ -21,7 +21,7 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
   final List<FocusSession> _sessions = [];
 
   Timer? _timer;
-  DateTime? _focusStartedAt;
+  final _focusClock = Stopwatch();
   FocusSession? _activeSession;
 
   Duration _elapsed = Duration.zero;
@@ -31,7 +31,7 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
   bool _backgrounded = false;
   int _disruptions = 0;
   bool get _isFocusActive => _activeSession != null;
-  bool get _pendingSave => _isFocusActive && _focusStartedAt == null;
+  bool get _pendingSave => _isFocusActive && !_focusClock.isRunning;
 
   int? _previousDndFilter;
 
@@ -53,7 +53,7 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_focusStartedAt == null) return;
+    if (!_focusClock.isRunning) return;
 
     // Flutter can emit both hidden and paused for one trip away. A brief
     // inactive state (e.g. the screen pinning prompt) does not count.
@@ -149,21 +149,15 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
     }
 
     if (!mounted) return;
-    final startedAt = DateTime.now();
-
-    _timer?.cancel();
-
+    _focusClock
+      ..reset()
+      ..start();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_focusStartedAt == null) return;
-
-      setState(() {
-        _elapsed = DateTime.now().difference(_focusStartedAt!);
-      });
+      setState(() => _elapsed = _focusClock.elapsed);
     });
 
     setState(() {
       _activeSession = session;
-      _focusStartedAt = startedAt;
       _elapsed = Duration.zero;
       _backgrounded = false;
       _disruptions = 0;
@@ -176,8 +170,8 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
     // from releasing screen pinning should add time or disruptions.
     if (!_pendingSave) {
       _timer?.cancel();
-      _elapsed = DateTime.now().difference(_focusStartedAt!);
-      _focusStartedAt = null;
+      _focusClock.stop();
+      _elapsed = _focusClock.elapsed;
       try {
         await FocusModeService.disableDnd(previousFilter: _previousDndFilter);
       } catch (error) {
@@ -220,9 +214,13 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Focus session saved. Reach 30 minutes to earn Bro Coins.',
+            completedSession.broCoinsAwarded > 0
+                ? 'Session saved. Your Bro Coins were already credited.'
+                : completedSession.durationSeconds < 1800
+                ? 'Focus session saved. Reach 30 minutes to earn Bro Coins.'
+                : 'Session saved. You need 30 minutes of focus time that has not already earned coins.',
           ),
         ),
       );

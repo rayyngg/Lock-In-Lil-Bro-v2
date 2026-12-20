@@ -15,6 +15,7 @@ class TestBackend {
   final unexpected = <String>[];
   final tasks = <Map<String, dynamic>>[];
   final events = <Map<String, dynamic>>[];
+  final taskPayments = <DateTime>[];
   final sessions = <Map<String, dynamic>>[];
   final profile = <String, dynamic>{
     'id': userId,
@@ -116,10 +117,29 @@ class TestBackend {
         return http.Response('', 201, request: request);
       case 'POST /rest/v1/rpc/complete_task_and_award':
         final task = tasks.singleWhere((row) => row['id'] == body['p_task_id']);
-        task['is_completed'] = true;
-        profile['credits'] = (profile['credits'] as int) + 5;
+        final now = DateTime.now().toUtc();
+        var award = 0;
+        if (task['is_completed'] != true) {
+          final cutoff = now.subtract(const Duration(hours: 24));
+          taskPayments.removeWhere((paid) => !paid.isAfter(cutoff));
+          if (!now.isAfter(DateTime.parse(task['due_date'] as String)) &&
+              taskPayments.length < 10) {
+            award = 1;
+            taskPayments.add(now);
+          }
+          task.addAll({
+            'is_completed': true,
+            'completed_at': now.toIso8601String(),
+            'bro_coins_awarded': award,
+          });
+          profile['credits'] = (profile['credits'] as int) + award;
+        }
         return json([
-          {...task, 'credits_awarded': 5, 'total_credits': profile['credits']},
+          {
+            ...task,
+            'credits_awarded': award,
+            'total_credits': profile['credits'],
+          },
         ]);
       case 'POST /rest/v1/rpc/calendar_cosmetic_inventory':
         final color = body['p_id'] as String?;
@@ -155,14 +175,23 @@ class TestBackend {
         final session = sessions.singleWhere(
           (row) => row['id'] == body['p_session_id'],
         );
-        session.addAll({
-          'duration_seconds': body['p_duration_seconds'],
-          'disruption_count': body['p_disruption_count'],
-          'ended_at': DateTime.now().toUtc().toIso8601String(),
-        });
+        var focusAward = 0;
+        if (session['ended_at'] == null) {
+          // The offline fixture accepts simulated time. PostgreSQL tests
+          // exercise the authoritative time and overlap checks.
+          final duration = body['p_duration_seconds'] as int;
+          focusAward = duration >= 1800 ? duration ~/ 60 : 0;
+          session.addAll({
+            'duration_seconds': duration,
+            'disruption_count': body['p_disruption_count'],
+            'ended_at': DateTime.now().toUtc().toIso8601String(),
+            'bro_coins_awarded': focusAward,
+          });
+          profile['credits'] = (profile['credits'] as int) + focusAward;
+        }
         return json({
           ...session,
-          'credits_awarded': 0,
+          'credits_awarded': focusAward,
           'total_credits': profile['credits'],
         });
       case 'POST /functions/v1/generate-bro-insight':
