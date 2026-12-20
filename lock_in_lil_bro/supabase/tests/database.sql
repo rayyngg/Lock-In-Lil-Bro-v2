@@ -37,6 +37,7 @@ insert into auth.users values
   ('00000000-0000-4000-8000-000000000001'),
   ('00000000-0000-4000-8000-000000000002');
 \ir credit_permissions.sql
+\ir legacy_shop.sql
 \ir rewards.sql
 -- Simulate elapsed server time without sleeping in CI.
 insert into focus_sessions (user_id, started_at, created_at)

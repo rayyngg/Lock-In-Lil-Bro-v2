@@ -29,7 +29,7 @@ Use the ID from `flutter devices` for a dedicated test emulator. Flutter can rep
 | Widget and screen tests | Forms, calendar, failed writes, notification calls, profile edits, shop balance and restores, focus permission denial, background transitions and failed saves, AI plan acceptance and insight retries |
 | Repository integration | Supabase SDK request shapes, session handling, account scoping, wall time versus UTC, cross-device theme sync, focus durations and batch inserts |
 | Edge Function handlers | Authentication, inputs, cache invalidation, weekly disruption totals and rates, provider errors, retry, response validation and aggregate-only prompts |
-| PostgreSQL 17 | Account isolation, credit permissions, profile upserts, triggers, reward thresholds, atomic purchases, bounded restores and repeat calls |
+| PostgreSQL 17 | Account isolation, credit permissions, profile upserts, triggers, reward thresholds, atomic purchases, old and new shop requests, bounded restores and repeat calls |
 | Android emulator | Sign in, restore the account theme, create and complete a task from Calendar, verify Profile and reset the theme on sign-out |
 
 Flutter coverage is in `coverage/lcov.info`. It measures lines in libraries loaded by the host tests. It excludes native code, the device test, SQL and Edge Functions.
@@ -56,19 +56,22 @@ Use a dedicated staging account and synthetic tasks. Verify email verification a
 
 ## Cosmetic and focus rollout
 
-Apply [the V2 migration](lock_in_lil_bro/supabase/migrations/20261219093000_cosmetics_and_disruptions.sql) and deploy the authenticated `generate-bro-insight` function before releasing the updated app. Existing builds use the original focus completion RPC. Use the updated app on all devices before buying more colors.
+Apply [the V2 migration](lock_in_lil_bro/supabase/migrations/20261219093000_cosmetics_and_disruptions.sql) and deploy the authenticated `generate-bro-insight` function before releasing the updated app. Existing builds can continue using the original focus completion RPC.
 
-The old app recorded earnings and the remaining balance but kept purchased colors on each device. On first sync the server interprets an exact gap of 500, 1000, 1500 or 2000 coins as previous purchases. This assumes the only spending was on 500-coin colors. The original device can supply the color names. If unavailable, the shop offers one free restore per unmatched purchase. A restore never falls back to a paid action. Test with a synthetic account before and after clearing device preferences.
+The old app recorded earnings and the remaining balance but kept purchased colors on each device. When it first creates an inventory the server interprets an exact gap of 500, 1000, 1500 or 2000 coins as previous purchases. This assumes the only spending was on 500-coin colors. The original device can supply the color names. If unavailable, the shop offers one free restore per unmatched purchase. A restore never falls back to a paid action. Test with a synthetic account before and after clearing device preferences.
 
 During active focus, leaving the foreground counts once until the next resume. A brief inactive state alone does not count. A screen lock can background the app. The count is saved when the session finishes. Try two trips away, end focus, then check History and open Insights to check the updated weekly total. Force-closing the app before completion can discard unsaved session data. Earlier sessions have no recorded background events to reconstruct.
 
-## Credit permissions rollout
+## Credit permissions and older V2 builds
 
-The [credit migration](lock_in_lil_bro/supabase/migrations/20261219180000_restrict_credit_writes.sql) requires the server-backed cosmetic shop. Release the updated app and coordinate upgrades before enforcing the new grants. Older builds debit the profile directly and will fail to buy colors after this change. They can still create tasks and start focus sessions with explicit zero values.
+The [credit permissions migration](lock_in_lil_bro/supabase/migrations/20261219180000_restrict_credit_writes.sql) installs the old shop payment trigger in the same transaction as the new grants. Apply it after the cosmetic inventory migration. Existing V2 clients may continue sending the original profile update. New clients use the inventory RPC.
 
-The migration changes permissions and policies only. The permissions migration leaves existing balances, purchase records and reward formulas intact. [The database tests](lock_in_lil_bro/supabase/tests/credit_permissions.sql) cover the profile creation and upsert requests, restricted balance and ledger writes, and ownership checks. The test setup reproduces hosted role grants before applying the migration.
+- A legacy purchase matches the signed-in user's ID and previous balance. The database permits a decrease of exactly 500 coins with no other profile changes and reserves one color in the same transaction. A stale balance matches no row. If all four colors have already been paid for, the server returns the unchanged balance.
+- The old request contains no color ID. On upgrade, the app sends its saved colors and selection. A newly imported color can become the active theme. Already synced preferences cannot undo a newer selection. If the device was lost, the updated shop lets the user choose a color for each unmatched payment.
+- Two old devices can buy the same color independently. The server can only count payments until the app syncs. Any unmatched payment can be used for another color. Old builds also check the local balance before contacting the server, so users with fewer than 500 coins should use the updated shop to restore colors.
+- Keep the guard trigger enabled while the authenticated role has column-level permission to update credits. To retire compatibility, revoke that column grant before removing the trigger. Reward and current shop functions retain their own authorization and balance checks.
 
-For release verification, use a staging account. Sign up, edit the username and avatar, then sign in again. Complete a task and a qualifying focus session and verify each payout appears once. Purchase a color, reload the shop, and confirm the debit persists across sign-in. Check that both manual tasks and Big Bro subtasks start unpaid.
+The [account checks](lock_in_lil_bro/supabase/tests/credit_permissions.sql) and [legacy shop checks](lock_in_lil_bro/supabase/tests/legacy_shop.sql) run with simulated hosted grants. For staging verification, sign up on the old build, buy a color, then upgrade without clearing preferences. Check ownership, selection and balance. Repeat on a second device with empty preferences. Confirm that an old purchase after a modern sign-in creates exactly one restore and a new purchase creates none.
 
 ## Reward calculations
 

@@ -12,8 +12,9 @@ begin
       raise exception 'Incorrect grants for %', relation;
     end if;
   end loop;
-  if has_column_privilege('authenticated','profiles','credits','INSERT,UPDATE')
-     or has_table_privilege('authenticated','profiles','DELETE')
+  if has_column_privilege('authenticated','profiles','credits','INSERT')
+     or has_table_privilege('authenticated','profiles','UPDATE,DELETE')
+     or has_function_privilege('authenticated','reserve_legacy_cosmetic()','EXECUTE')
      or has_any_column_privilege('authenticated','credit_transactions','INSERT,UPDATE')
      or has_table_privilege('authenticated','credit_transactions','DELETE')
      or has_function_privilege('anon','complete_task_and_award(uuid)','EXECUTE')
