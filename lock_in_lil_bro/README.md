@@ -1,17 +1,22 @@
-# lock_in_lil_bro
+# Lock in Lil Bro V2 Flutter app
 
-A new Flutter project.
+This directory contains the Flutter client, Android integration and the active [Supabase backend](supabase/). Start with the [project overview](../README.md) or the [user guide](../docs/USER_GUIDE.md).
 
-## Getting Started
+## Run the Android demo
 
-This project is a starting point for a Flutter application.
+Follow [local setup](../docs/DOCUMENTATION_GUIDE.md#run-the-offline-demo) to prepare Flutter 3.44.0, JDK 17, an Android emulator and a local `.env` with placeholder values. Run these commands from this directory.
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter pub get --enforce-lockfile
+flutter devices
+flutter run --target tool/qa.dart
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Look for **OFFLINE QA**. The demo uses synthetic data and resets on restart. Flutter bundles the `.env` asset. Keep secrets out of it and never commit local configuration.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Work on the app
+
+- [Connected app setup](../docs/DOCUMENTATION_GUIDE.md#work-with-the-connected-app) covers normal sign-in and V2 configuration.
+- [Project context](../PROJECT_CONTEXT.md#repository-map) maps the client, backend and tests.
+- [Testing](../TESTING.md) covers local checks, the disposable database and release verification.
+- [Working agreements](../AGENTS.md) cover Git history, approvals and V2 safeguards.
