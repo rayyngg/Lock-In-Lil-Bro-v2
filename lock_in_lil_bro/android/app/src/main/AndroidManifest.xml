@@ -9,7 +9,7 @@
 
 
     <application
-        android:label="lock_in_lil_bro"
+        android:label="Lock in Lil Bro"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">

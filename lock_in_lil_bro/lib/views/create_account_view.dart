@@ -36,19 +36,25 @@ class _CreateAccountViewState extends State<CreateAccountView> {
   }
 
   Future<void> _pickAvatar() async {
-    final image = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-      maxWidth: 1024,
-    );
-
-    if (image == null) {
-      return;
+    try {
+      final image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1024,
+        requestFullMetadata: false,
+      );
+      if (!mounted || image == null) return;
+      setState(() => _selectedAvatar = image);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open that photo. Try another image or check photo access.',
+          ),
+        ),
+      );
     }
-
-    setState(() {
-      _selectedAvatar = image;
-    });
   }
 
   void _removeAvatar() {

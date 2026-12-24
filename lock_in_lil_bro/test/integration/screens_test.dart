@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -13,6 +14,7 @@ void main() {
   final server = TestBackend();
   final notifications = <MethodCall>[];
   final focusCalls = <String>[];
+  final focusStates = <bool>[];
   bool hasDnd = false;
   setUpAll(() async {
     AndroidFlutterLocalNotificationsPlugin.registerWith();
@@ -22,6 +24,7 @@ void main() {
   setUp(() async {
     notifications.clear();
     focusCalls.clear();
+    focusStates.clear();
     hasDnd = false;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -40,6 +43,10 @@ void main() {
       const MethodChannel('lock_in_lil_bro/focus_mode'),
       (call) async {
         focusCalls.add(call.method);
+        if (call.method == 'setFocusActive') {
+          focusStates.add(call.arguments as bool);
+        }
+        if (call.method == 'isGuidedAccessActive') return true;
         if (call.method == 'hasDndPermission') return hasDnd;
         if (call.method == 'enableDnd') return 1;
         return null;
@@ -177,6 +184,10 @@ void main() {
 
   testWidgets(
     'one disruption per background trip, including after a save retry',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
     (tester) async {
       hasDnd = true;
       await open(tester);
@@ -207,7 +218,12 @@ void main() {
       backgroundTrip();
       server.reject = null;
       await tap(tester, find.text('Retry save'));
-      expect(focusCalls.where((name) => name == 'disableDnd'), hasLength(1));
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        expect(focusCalls, ['setFocusActive', 'setFocusActive']);
+        expect(focusStates, [true, false]);
+      } else {
+        expect(focusCalls.where((name) => name == 'disableDnd'), hasLength(1));
+      }
       expect(server.sessions.single['disruption_count'], 2);
       expect(find.textContaining('Disruptions: 2'), findsOneWidget);
       await tap(tester, find.text('Insights'));
@@ -231,6 +247,20 @@ void main() {
     expect(server.profile['credits'], 600);
     expect(find.text('Restore'), findsNothing);
   });
+
+  testWidgets(
+    'iOS controls read the system state without starting a session',
+    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+    (tester) async {
+      await open(tester);
+      await tap(tester, find.text('Focus'));
+      await tap(tester, find.text('Do Not Disturb & Guided Access'));
+      expect(find.textContaining('Guided Access is active.'), findsOneWidget);
+      await tap(tester, find.text('Done'));
+      expect(focusCalls, ['isGuidedAccessActive']);
+      expect(server.sessions, isEmpty);
+    },
+  );
 
   testWidgets(
     'failed inventory sync offers a retry before showing purchase buttons',
@@ -311,19 +341,44 @@ void main() {
     },
   );
 
-  testWidgets('compact phones can reach each section without layout errors', (
-    tester,
-  ) async {
-    await open(tester, size: const Size(360, 640));
-    for (final (icon, label) in [
-      (Icons.calendar_month, 'Selected date'),
-      (Icons.lock, 'Lock In'),
-      (Icons.psychology, 'Choose date'),
-      (Icons.insights_outlined, 'Cached'),
-      (Icons.person, 'Your tasks'),
-    ]) {
-      await tap(tester, find.byIcon(icon));
-      expect(find.text(label), findsOneWidget);
-    }
-  });
+  for (final size in const [
+    Size(320, 568),
+    Size(568, 320),
+    Size(360, 640),
+    Size(1024, 768),
+  ]) {
+    testWidgets(
+      'all tabs fit at $size',
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+      }),
+      (tester) async {
+        await open(tester, size: size);
+        for (final (icon, label) in [
+          (Icons.calendar_month, 'Selected date'),
+          (Icons.lock, 'Lock In'),
+          (Icons.psychology, 'Choose date'),
+          (Icons.insights_outlined, 'Cached'),
+          (Icons.person, 'Tasks'),
+        ]) {
+          await tap(tester, find.byIcon(icon));
+          expect(find.text(label), findsOneWidget);
+        }
+        await tap(tester, find.byTooltip('Settings'));
+        await tester.scrollUntilVisible(
+          find.text('Shop'),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tap(tester, find.text('Shop'));
+        await tester.scrollUntilVisible(
+          find.text('Power Red'),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('500 coins'), findsWidgets);
+      },
+    );
+  }
 }

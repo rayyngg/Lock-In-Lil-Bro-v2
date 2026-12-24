@@ -47,6 +47,10 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    if (_focusClock.isRunning) {
+      _focusClock.stop();
+      unawaited(_releaseControls());
+    }
 
     super.dispose();
   }
@@ -119,7 +123,7 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
   }
 
   Future<void> _startFocus() async {
-    final hasPermission = await FocusModeService.hasDndPermission();
+    final hasPermission = await FocusModeService.canStartSession();
 
     if (!hasPermission) {
       if (!mounted) return;
@@ -140,15 +144,33 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
     final session = await _repository.startSession();
     if (!mounted) return;
 
-    final previousFilter = await FocusModeService.enableDnd();
-
-    try {
-      await FocusModeService.startLockTask();
-    } catch (error) {
-      debugPrint('Could not start lock task / screen pinning: $error');
+    if (FocusModeService.isIOS) {
+      try {
+        await FocusModeService.setFocusActive(true);
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Focus started, but reminders may still appear.'),
+            ),
+          );
+        }
+      }
+    } else {
+      _previousDndFilter = await FocusModeService.enableDnd();
+      if (mounted) {
+        try {
+          await FocusModeService.startLockTask();
+        } catch (error) {
+          debugPrint('Could not start lock task / screen pinning: $error');
+        }
+      }
     }
 
-    if (!mounted) return;
+    if (!mounted) {
+      await _releaseControls();
+      return;
+    }
     _focusClock
       ..reset()
       ..start();
@@ -161,8 +183,28 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
       _elapsed = Duration.zero;
       _backgrounded = false;
       _disruptions = 0;
-      _previousDndFilter = previousFilter;
     });
+  }
+
+  Future<void> _releaseControls() async {
+    if (FocusModeService.isIOS) {
+      try {
+        await FocusModeService.setFocusActive(false);
+      } catch (error) {
+        debugPrint('Could not restore foreground reminders: $error');
+      }
+      return;
+    }
+    try {
+      await FocusModeService.disableDnd(previousFilter: _previousDndFilter);
+    } catch (error) {
+      debugPrint('Could not disable DND: $error');
+    }
+    try {
+      await FocusModeService.stopLockTask();
+    } catch (error) {
+      debugPrint('Could not stop lock task / screen pinning: $error');
+    }
   }
 
   Future<void> _stopFocus() async {
@@ -172,17 +214,7 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
       _timer?.cancel();
       _focusClock.stop();
       _elapsed = _focusClock.elapsed;
-      try {
-        await FocusModeService.disableDnd(previousFilter: _previousDndFilter);
-      } catch (error) {
-        debugPrint('Could not disable DND: $error');
-      }
-
-      try {
-        await FocusModeService.stopLockTask();
-      } catch (error) {
-        debugPrint('Could not stop lock task / screen pinning: $error');
-      }
+      await _releaseControls();
     }
     final reward = await _repository.endSessionAndAward(
       sessionId: _activeSession!.id,
@@ -225,6 +257,40 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
         ),
       );
     }
+  }
+
+  Future<void> _showFocusControls() async {
+    bool? guidedAccess;
+    try {
+      guidedAccess = await FocusModeService.isGuidedAccessActive();
+    } catch (error) {
+      debugPrint('Could not read Guided Access status: $error');
+    }
+    if (!mounted) return;
+    final instructions = guidedAccess == true
+        ? 'Guided Access is active.'
+        : 'To stay in this app, turn on Guided Access in Settings → Accessibility. '
+              'Return here and triple-click the side, top or Home button.';
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Focus controls'),
+        content: Text(
+          'Lock In quiets task alerts while this app is on screen. '
+          'To silence other apps, turn on Do Not Disturb in Control Center.\n\n'
+          '$instructions\n\n'
+          'End Guided Access before making an emergency call. '
+          'Stopping the timer leaves your system settings as you set them.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
   }
 
   String _formatDuration(Duration duration) {
@@ -329,6 +395,13 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
                     ),
                   ),
 
+                  if (FocusModeService.isIOS)
+                    Center(
+                      child: TextButton(
+                        onPressed: _showFocusControls,
+                        child: const Text('Do Not Disturb & Guided Access'),
+                      ),
+                    ),
                   const SizedBox(height: 18),
 
                   Text('History', style: theme.textTheme.headlineSmall),

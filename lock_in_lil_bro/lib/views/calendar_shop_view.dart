@@ -172,85 +172,100 @@ class _CalendarShopViewState extends State<CalendarShopView> {
             )
           : inventory == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  'App cosmetics',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Change the look of the whole app for 500 Bro Coins. Equip any owned style anytime.',
-                ),
-                const SizedBox(height: 16),
-                if (inventory.restores > 0)
+          : SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
                   Text(
-                    inventory.restores == 1
-                        ? 'You can restore one previous purchase for free.'
-                        : 'You can restore ${inventory.restores} previous purchases for free.',
-                  ),
-                for (final cosmetic in CalendarCosmetic.all)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _preview(cosmetic),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      cosmetic.name,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
-                                    ),
-                                    Text(cosmetic.description),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              FilledButton(
-                                onPressed:
-                                    _busyId == null &&
-                                        inventory.equipped != cosmetic.id
-                                    ? () => _select(cosmetic)
-                                    : null,
-                                child: _busyId == cosmetic.id
-                                    ? const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : Text(
-                                        inventory.equipped == cosmetic.id
-                                            ? 'Equipped'
-                                            : inventory.owned.contains(
-                                                cosmetic.id,
-                                              )
-                                            ? 'Equip'
-                                            : inventory.restores > 0
-                                            ? 'Restore'
-                                            : '${cosmetic.price} coins',
-                                      ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                    'App cosmetics',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-              ],
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Change the look of the whole app for 500 Bro Coins. Equip any owned style anytime.',
+                  ),
+                  const SizedBox(height: 16),
+                  if (inventory.restores > 0)
+                    Text(
+                      inventory.restores == 1
+                          ? 'You can restore one previous purchase for free.'
+                          : 'You can restore ${inventory.restores} previous purchases for free.',
+                    ),
+                  for (final cosmetic in CalendarCosmetic.all)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _preview(cosmetic),
+                            const SizedBox(height: 12),
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final compact = constraints.maxWidth < 300;
+                                return Flex(
+                                  direction: compact
+                                      ? Axis.vertical
+                                      : Axis.horizontal,
+                                  crossAxisAlignment: compact
+                                      ? CrossAxisAlignment.stretch
+                                      : CrossAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      flex: compact ? 0 : 1,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            cosmetic.name,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.titleMedium,
+                                          ),
+                                          Text(cosmetic.description),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12, height: 12),
+                                    FilledButton(
+                                      onPressed:
+                                          _busyId == null &&
+                                              inventory.equipped != cosmetic.id
+                                          ? () => _select(cosmetic)
+                                          : null,
+                                      child: _busyId == cosmetic.id
+                                          ? const SizedBox.square(
+                                              dimension: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : Text(
+                                              inventory.equipped == cosmetic.id
+                                                  ? 'Equipped'
+                                                  : inventory.owned.contains(
+                                                      cosmetic.id,
+                                                    )
+                                                  ? 'Equip'
+                                                  : inventory.restores > 0
+                                                  ? 'Restore'
+                                                  : '${cosmetic.price} coins',
+                                            ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
     );
   }

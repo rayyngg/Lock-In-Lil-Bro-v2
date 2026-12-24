@@ -156,6 +156,51 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
   String completionMessage(Task task) =>
       'Did you really complete "${task.name}"? This will remove it from your tasks.';
 
+  // Keep the controls pinned on tall screens. In short windows (including
+  // landscape or an open keyboard) scroll them with the list.
+  Widget _section({
+    required List<Widget> controls,
+    required String emptyLabel,
+    required int count,
+    required IndexedWidgetBuilder itemBuilder,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxHeight < 300;
+        final list = CustomScrollView(
+          slivers: [
+            if (compact) SliverList.list(children: controls),
+            if (count == 0)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(
+                    emptyLabel,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            else
+              SliverList.separated(
+                itemCount: count,
+                separatorBuilder: (_, _) => const Divider(height: 16),
+                itemBuilder: itemBuilder,
+              ),
+          ],
+        );
+        if (compact) return list;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...controls,
+            Expanded(child: list),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -182,9 +227,8 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
               Expanded(
                 child: TabBarView(
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+                    _section(
+                      controls: [
                         _addRow('Add Task', () => _openAddTask(context)),
                         const SizedBox(height: 16),
                         Text(
@@ -232,38 +276,22 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Expanded(
-                          child: sortedTasks.isEmpty
-                              ? Center(
-                                  child: Text(
-                                    'No tasks yet. Tap the plus button to add one.',
-                                    style: theme.textTheme.bodyLarge,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                )
-                              : ListView.separated(
-                                  itemCount: sortedTasks.length,
-                                  separatorBuilder: (_, _) =>
-                                      const Divider(height: 16),
-                                  itemBuilder: (context, index) {
-                                    final task = sortedTasks[index];
-                                    return _dismissible(
-                                      task,
-                                      widget.tasks,
-                                      deleteTask,
-                                      taskTile(
-                                        task,
-                                        theme.textTheme.titleMedium,
-                                      ),
-                                    );
-                                  },
-                                ),
-                        ),
                       ],
+                      emptyLabel:
+                          'No tasks yet. Tap the plus button to add one.',
+                      count: sortedTasks.length,
+                      itemBuilder: (context, index) {
+                        final task = sortedTasks[index];
+                        return _dismissible(
+                          task,
+                          widget.tasks,
+                          deleteTask,
+                          taskTile(task, theme.textTheme.titleMedium),
+                        );
+                      },
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+                    _section(
+                      controls: [
                         _addRow('Add Event', () => _openAddEvent(context)),
                         const SizedBox(height: 16),
                         Text(
@@ -273,34 +301,19 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Expanded(
-                          child: sortedEvents.isEmpty
-                              ? Center(
-                                  child: Text(
-                                    'No events yet. Tap the plus button to add one.',
-                                    style: theme.textTheme.bodyLarge,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                )
-                              : ListView.separated(
-                                  itemCount: sortedEvents.length,
-                                  separatorBuilder: (_, _) =>
-                                      const Divider(height: 16),
-                                  itemBuilder: (context, index) {
-                                    final event = sortedEvents[index];
-                                    return _dismissible(
-                                      event,
-                                      widget.events,
-                                      deleteEvent,
-                                      eventTile(
-                                        event,
-                                        theme.textTheme.titleMedium,
-                                      ),
-                                    );
-                                  },
-                                ),
-                        ),
                       ],
+                      emptyLabel:
+                          'No events yet. Tap the plus button to add one.',
+                      count: sortedEvents.length,
+                      itemBuilder: (context, index) {
+                        final event = sortedEvents[index];
+                        return _dismissible(
+                          event,
+                          widget.events,
+                          deleteEvent,
+                          eventTile(event, theme.textTheme.titleMedium),
+                        );
+                      },
                     ),
                   ],
                 ),

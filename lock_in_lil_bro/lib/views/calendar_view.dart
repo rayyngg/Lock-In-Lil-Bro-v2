@@ -240,6 +240,7 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
         const SizedBox(height: 8),
         GridView.count(
           crossAxisCount: 7,
+          mainAxisExtent: 40,
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
           primary: false,
@@ -266,6 +267,10 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
           padding: const EdgeInsets.all(12),
           child: GridView.count(
             crossAxisCount: 7,
+            mainAxisExtent: (MediaQuery.sizeOf(context).width / 10).clamp(
+              40.0,
+              64.0,
+            ),
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
             primary: false,

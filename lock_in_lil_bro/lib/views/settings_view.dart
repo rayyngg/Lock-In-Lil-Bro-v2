@@ -186,6 +186,7 @@ class _SettingsViewState extends State<SettingsView> {
         source: ImageSource.gallery,
         imageQuality: 85,
         maxWidth: 1024,
+        requestFullMetadata: false,
       );
 
       if (pickedImage == null) {
@@ -447,6 +448,9 @@ class _SettingsViewState extends State<SettingsView> {
                           title: const Text('Bro Coins'),
                           subtitle: Text('${profile.credits}'),
                           trailing: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(100, 48),
+                            ),
                             onPressed: _openShop,
                             icon: const Icon(Icons.storefront, size: 18),
                             label: const Text('Shop'),

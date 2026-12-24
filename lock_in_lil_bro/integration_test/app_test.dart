@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:lock_in_lil_bro/main.dart';
 import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
+import 'package:lock_in_lil_bro/services/focus_mode_service.dart';
 import '../test/support/test_backend.dart';
 
 void main() {
@@ -13,6 +17,20 @@ void main() {
   testWidgets(
     'sign in, create and complete a task across tabs, then sign out',
     (tester) async {
+      if (Platform.isIOS) {
+        // Check native plugin wiring before installing the in-memory backend.
+        const storage = FlutterSecureStorage();
+        const key = 'integration_test_keychain_probe';
+        try {
+          await storage.write(key: key, value: 'synthetic');
+          expect(await storage.read(key: key), 'synthetic');
+        } finally {
+          await storage.delete(key: key);
+        }
+        await FocusModeService.isGuidedAccessActive();
+        await FocusModeService.setFocusActive(true);
+        await FocusModeService.setFocusActive(false);
+      }
       final server = TestBackend();
       await server.initialize();
       // No local preferences, but this account has already equipped a color.
@@ -66,6 +84,14 @@ void main() {
       expect(server.tasks.single['is_completed'], isTrue);
       await tap(find.text('Profile'));
       expect(find.text('Study physics'), findsNothing);
+      if (Platform.isIOS) {
+        await tap(find.text('Focus'));
+        await tap(find.text('Lock In'));
+        expect(server.sessions, hasLength(1));
+        await tap(find.text('Locked In'));
+        expect(server.sessions.single['ended_at'], isNotNull);
+        expect(find.textContaining('Disruptions: 0'), findsOneWidget);
+      }
       await tap(find.byTooltip('Settings'));
       expect(find.text(TestBackend.email), findsOneWidget);
       await tap(find.byIcon(Icons.logout));

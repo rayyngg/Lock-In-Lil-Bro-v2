@@ -326,6 +326,7 @@ class _MyHomePageState extends State<MyHomePage> {
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: MediaQuery.sizeOf(context).height < 500 ? 56 : null,
         leadingWidth: 104,
         leading: const Padding(
           padding: EdgeInsets.only(left: 26),
@@ -352,7 +353,11 @@ class _MyHomePageState extends State<MyHomePage> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : IndexedStack(index: _selectedIndex, children: viewOptions),
+          : SafeArea(
+              top: false,
+              bottom: false,
+              child: IndexedStack(index: _selectedIndex, children: viewOptions),
+            ),
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         currentIndex: _selectedIndex,
