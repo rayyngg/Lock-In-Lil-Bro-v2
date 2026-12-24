@@ -32,6 +32,8 @@ Use the ID from `flutter devices` for a dedicated test emulator. Flutter can rep
 
 Use Flutter 3.44.0, a compatible Xcode with iOS runtimes and the [Flutter iOS setup](https://docs.flutter.dev/platform-integration/ios/setup). The Runner project targets iPhone and iPad from OS version 13.0. Native plugins use Swift Package Manager. Prepare the placeholder `.env` described in [local checks](#local-checks).
 
+If GitHub cancels the iOS job before assigning a Mac, rerun that job. The first attempt uses a standard Intel Mac. A rerun uses Apple silicon. Check the Simulator packaging log for the architectures included in the demo.
+
 From the repository root, start Simulator and select an iPhone. Replace `SIMULATOR_ID` with its ID from `flutter devices`. Repeat the test with an iPad from **File → Open Simulator**.
 
 ```sh

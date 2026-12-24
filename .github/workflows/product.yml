@@ -71,7 +71,8 @@ jobs:
         run: psql -X -q -h 127.0.0.1 -U postgres -d lil_bro_test -f supabase/tests/database.sql
 
   ios:
-    runs-on: macos-26
+    # Use the other standard Mac pool on retry if GitHub cannot assign a host.
+    runs-on: ${{ github.run_attempt == 1 && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -102,6 +103,7 @@ jobs:
           echo 'QA_BUNDLE_SUFFIX=.qa' >> ios/Flutter/Debug.xcconfig
           flutter build ios --debug --simulator --no-pub --target tool/qa.dart
           app=build/ios/iphonesimulator/Runner.app
+          lipo -archs "$app/Runner"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.example.lockInLilBro.qa
           ditto -c -k --norsrc --keepParent "$app" build/ios/LockInLilBro-Simulator.zip
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
