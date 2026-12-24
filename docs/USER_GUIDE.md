@@ -1,6 +1,6 @@
 # Lock in Lil Bro V2 user guide
 
-Plan a deadline, keep appointments on your calendar and track uninterrupted work. This guide covers the Android app.
+Plan a deadline, keep appointments on your calendar and track uninterrupted work. Android, iPhone and iPad share the same account, tabs and reward rules.
 
 [Get started](#get-started) · [Tasks and events](#tasks-and-events) · [Big Bro](#plan-a-project-with-big-bro) · [Focus](#run-a-focus-session) · [Bro Coins](#earn-and-spend-bro-coins) · [Insights](#review-your-week) · [Help](#troubleshooting)
 
@@ -11,7 +11,7 @@ Already have an account? Enter your **Email** and **Password** and tap **Log in*
 1. To create an account, tap **No account? Create one now**. Enter an email, a username of at least three characters and a password of at least six characters. Tap **Create account**.
 2. If you receive a confirmation email, follow its link. Return to the app and log in if asked.
 
-Allow notifications and exact alarms on Android if you want timed task reminders.
+Allow notifications on each device where you want reminders. On Android, allow exact alarms too.
 
 > [!NOTE]
 > If you see **OFFLINE QA**, you are using a demo with a sample account. Use fictional details. Restarting the demo resets your changes. Use the regular app for your own schedule.
@@ -63,6 +63,8 @@ Task deadlines represent an instant displayed in your local time zone. Events ke
 
 The app schedules reminders **5 days, 3 days, 1 day, 12 hours and 1 hour** before the deadline. Only future reminders are scheduled. A task added two hours before its deadline has just the one-hour reminder left. Completing or deleting the task cancels its pending reminders.
 
+An iPhone or iPad can hold [64 pending alerts](https://pub.dev/packages/flutter_local_notifications/versions/22.0.1#ios-pending-notifications-limit) for this app. If you have more, the app keeps the nearest ones first. Reopen the app regularly to queue later alerts. After changing tasks on another device, reload your schedule on this one by reopening the app from a full restart. Logging out clears this app’s reminders on that device.
+
 ## Plan a project with Big Bro
 
 1. Open **Big Bro**. Fill in **Big task name** and **Description / goals / milestones**. Include the outcome and constraints, such as “Draft a report, review the figures and leave Friday for proofreading.”
@@ -74,12 +76,19 @@ Big Bro sends the submitted task, dates and revision details to NUS SoCLaaS for 
 
 ## Run a focus session
 
-1. On Android, open **Focus** and tap **Lock In**.
-2. If Android opens the Do Not Disturb access screen, grant access, return to **Focus** and tap **Lock In** again. Follow any screen pinning prompt. Check that the timer is running.
+1. Open **Focus** and tap **Lock In**.
+2. On Android, grant Do Not Disturb access if prompted, return to **Focus** and tap **Lock In** again. Follow any screen pinning prompt. On iPhone and iPad, the timer starts directly and quiets this app’s task alerts while it is on screen.
 3. When you finish, tap **Locked In** to stop. Check **History** for the saved session and any coins earned.
 4. If saving fails, keep the app open, reconnect and tap **Retry save**. The timer and disruption count stay fixed at your original stop time.
 
 A disruption is recorded when the app goes into the background during a session. Returning to the app allows another disruption to count. A brief system dialog alone does not count. Locking your screen may send the app into the background.
+
+### Silence other apps or stay in one app on iPhone and iPad
+
+Tap **Do Not Disturb & Guided Access** on the Focus screen for help. Both controls are optional. Stopping the timer leaves your system settings unchanged.
+
+- To quiet other apps, open Control Center and turn on [Do Not Disturb](https://support.apple.com/en-us/105112). On newer devices this is under **Focus**. Turn it off there when finished.
+- To stay in this app, enable **Settings → Accessibility → Guided Access**. Return here and triple-click the side, top or Home button. Follow the prompts and leave touch enabled so you can stop the timer. Follow [Apple’s steps to end Guided Access](https://support.apple.com/en-us/111795) when finished. End it before making emergency calls.
 
 ## Earn and spend Bro Coins
 
@@ -118,8 +127,8 @@ The weekly figures cover the last seven days. The report draws from up to 300 co
 | Problem | What to try |
 | --- | --- |
 | A completed or deleted item is still visible | Check your connection. If the app reported a failed save, retry the action on the existing item. |
-| No task reminder arrived | Check Android notification and exact alarm access, the deadline and which reminder times are still in the future. |
-| Focus did not start | Check Do Not Disturb access and tap **Lock In** again after returning from Android settings. |
+| No task reminder arrived | Check notification access, system Focus settings and the remaining reminder times. On Android, check exact alarm access. On iPhone or iPad, reopen the app to refill the queue. |
+| Focus did not start | Check your connection. On Android, check Do Not Disturb access and tap **Lock In** again after returning from settings. |
 | A reward looks low | Check your completion time, the previous 24 hours of task earnings and whether the focus session overlapped a paid session. |
 | A shop change could not be confirmed | Tap **Reload** and check the balance and owned colors before attempting another purchase. |
 | A generated plan did not appear | Check **Profile → Tasks** before saving again. Generating a proposal alone does not add tasks. |

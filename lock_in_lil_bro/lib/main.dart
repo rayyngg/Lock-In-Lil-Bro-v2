@@ -29,7 +29,11 @@ Future<void> main() async {
   );
 
   await CalendarCosmeticService.loadCachedTheme();
-  await TaskReminderService.instance.initialize();
+  try {
+    await TaskReminderService.instance.initialize();
+  } catch (error) {
+    debugPrint('Could not initialize task reminders: $error');
+  }
 
   runApp(const MyApp());
 }
@@ -76,13 +80,25 @@ class _MyHomePageState extends State<MyHomePage> {
   final TaskRepository _taskRepository = TaskRepository();
   final EventRepository _eventRepository = EventRepository();
   final TaskReminderService _taskReminderService = TaskReminderService.instance;
+  late final AppLifecycleListener _lifecycle;
 
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!_isLoading) _taskReminderService.refillIfNeeded(_tasks);
+      },
+    );
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
@@ -127,11 +143,10 @@ class _MyHomePageState extends State<MyHomePage> {
         _tasks.add(savedTask);
       });
 
-      try {
-        await _taskReminderService.scheduleRemindersForTask(savedTask);
-      } catch (error) {
-        debugPrint('Error scheduling reminders: $error');
-      }
+      await _taskReminderService.scheduleRemindersForTasks(
+        _tasks,
+        added: savedTask,
+      );
     } catch (error) {
       debugPrint('Error adding task: $error');
       if (mounted) {
@@ -181,14 +196,6 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
-  Future<void> _cancelReminders(Task task) async {
-    try {
-      await _taskReminderService.cancelRemindersForTask(task);
-    } catch (error) {
-      debugPrint('Error cancelling reminders: $error');
-    }
-  }
-
   Future<void> _completeTask(Task task) async {
     if (task.id == null) {
       return;
@@ -202,7 +209,10 @@ class _MyHomePageState extends State<MyHomePage> {
         _tasks.removeWhere((existingTask) => existingTask.id == task.id);
       });
 
-      await _cancelReminders(task);
+      await _taskReminderService.scheduleRemindersForTasks(
+        _tasks,
+        removed: task,
+      );
 
       if (!mounted) return;
 
@@ -243,7 +253,10 @@ class _MyHomePageState extends State<MyHomePage> {
       setState(() {
         _tasks.removeWhere((existingTask) => existingTask.id == task.id);
       });
-      await _cancelReminders(task);
+      await _taskReminderService.scheduleRemindersForTasks(
+        _tasks,
+        removed: task,
+      );
     } catch (error) {
       debugPrint('Error deleting task: $error');
       if (mounted) {

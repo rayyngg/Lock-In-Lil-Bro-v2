@@ -20,11 +20,11 @@ Keep the full explanation in its primary document. Link to that section from oth
 
 ## Run the offline demo
 
-Use the demo to check wording and navigation without a hosted account. For a quick look, download the offline QA APK from **Actions → Product checks → a successful push → Artifacts**. The artifact is retained for seven days. Check the run's branch and commit first.
+Use the demo to check wording and navigation without a hosted account. Download the Android APK or the [iOS Simulator demo](../TESTING.md#try-the-ios-simulator-build) from **Actions → Product checks → a successful push → Artifacts**. The artifacts are retained for seven days. Check the run's branch and commit first.
 
 ### Build from a fresh checkout
 
-1. Use Flutter 3.44.0, JDK 17 and an Android SDK with a running emulator. The workflow uses Android API 35. Check the [Flutter setup action](../.github/actions/flutter/action.yml) and [workflow](../.github/workflows/product.yml) when updating versions.
+1. Use Flutter 3.44.0. For Android, use JDK 17 and an Android SDK with a running emulator. For iOS, use a Mac with Xcode and a running Simulator. See [local iOS checks](../TESTING.md#build-and-test-on-a-mac). Check the [Flutter setup action](../.github/actions/flutter/action.yml) and [workflow](../.github/workflows/product.yml) when updating versions.
 2. From the repository root, run the following commands.
 
    ```sh
@@ -40,7 +40,7 @@ Use the demo to check wording and navigation without a hosted account. For a qui
    SUPABASE_ANON_KEY=test-key
    ```
 
-4. Stay in the Flutter folder and start the [offline entry point](../lock_in_lil_bro/tool/qa.dart). Select the Android emulator if prompted.
+4. Stay in the Flutter folder and start the [offline entry point](../lock_in_lil_bro/tool/qa.dart). Select the Android emulator or Apple Simulator if prompted.
 
    ```sh
    flutter pub get --enforce-lockfile
@@ -49,7 +49,7 @@ Use the demo to check wording and navigation without a hosted account. For a qui
 
 5. Verify the **OFFLINE QA** banner and the sample account. Create a fictional task, find it in **Calendar** and mark it complete. Check that it disappears from **Profile**. A full restart resets the demo.
 
-The Android build assigns the demo the [separate package ID](../lock_in_lil_bro/android/app/build.gradle.kts) `com.example.lock_in_lil_bro.qa`. Describe results as demo observations. Email confirmation, device permissions, provider availability, real uploads and persistent rewards need separate checks.
+The Android build assigns the demo the [separate package ID](../lock_in_lil_bro/android/app/build.gradle.kts) `com.example.lock_in_lil_bro.qa`. The downloadable iOS demo uses `com.example.lockInLilBro.qa`. Local Flutter runs on Apple devices use the normal app ID, so choose a dedicated test device. Email confirmation, device permissions, provider availability, real uploads and persistent rewards need separate checks.
 
 ### Work with the connected app
 

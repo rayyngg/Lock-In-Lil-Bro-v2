@@ -1,10 +1,10 @@
 # Lock in Lil Bro V2 Flutter app
 
-This directory contains the Flutter client, Android integration and the active [Supabase backend](supabase/). Start with the [project overview](../README.md) or the [user guide](../docs/USER_GUIDE.md).
+This directory contains the shared Flutter client, Android and iOS integrations and the active [Supabase backend](supabase/). Start with the [project overview](../README.md) or the [user guide](../docs/USER_GUIDE.md).
 
-## Run the Android demo
+## Run the mobile demo
 
-Follow [local setup](../docs/DOCUMENTATION_GUIDE.md#run-the-offline-demo) to prepare Flutter 3.44.0, JDK 17, an Android emulator and a local `.env` with placeholder values. Run these commands from this directory.
+Follow [local setup](../docs/DOCUMENTATION_GUIDE.md#run-the-offline-demo) to prepare Flutter 3.44.0 and a local `.env` with placeholder values. Start an Android emulator or open Simulator on a Mac. Run these commands from this directory.
 
 ```sh
 flutter pub get --enforce-lockfile
@@ -13,6 +13,8 @@ flutter run --target tool/qa.dart
 ```
 
 Look for **OFFLINE QA**. The demo uses synthetic data and resets on restart. Flutter bundles the `.env` asset. Keep secrets out of it and never commit local configuration.
+
+See [iOS testing](../TESTING.md#try-the-ios-simulator-build) for the downloadable Simulator demo, a browser option on Windows and physical device signing.
 
 ## Work on the app
 

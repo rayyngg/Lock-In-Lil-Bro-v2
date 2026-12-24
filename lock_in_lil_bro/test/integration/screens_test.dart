@@ -36,6 +36,7 @@ void main() {
       const MethodChannel('dexterous.com/flutter/local_notifications'),
       (call) async {
         notifications.add(call);
+        if (call.method == 'pendingNotificationRequests') return [];
         return true;
       },
     );

@@ -6,7 +6,8 @@ Plan tasks around events, break large projects into smaller steps with Big Bro a
 
 | I want to... | Read |
 | --- | --- |
-| Set up my account, plan a week or earn Bro Coins | [Android user guide](docs/USER_GUIDE.md) |
+| Set up my account, plan a week or earn Bro Coins | [Android, iPhone and iPad user guide](docs/USER_GUIDE.md) |
+| Try an iPhone or iPad from Windows or a Mac | [iOS Simulator setup](TESTING.md#try-the-ios-simulator-build) |
 | Try the app with sample data | [Run the offline demo](docs/DOCUMENTATION_GUIDE.md#run-the-offline-demo) |
 | Work on the Flutter app | [Flutter quick start](lock_in_lil_bro/README.md) |
 | Understand the codebase, V2 migrations and remaining release checks | [Project context](PROJECT_CONTEXT.md) |
@@ -18,7 +19,7 @@ Plan tasks around events, break large projects into smaller steps with Big Bro a
 
 The Flutter client and active backend live in [lock_in_lil_bro/](lock_in_lil_bro/). The [repository map](PROJECT_CONTEXT.md#repository-map) identifies the active source files and historical exports.
 
-[Product checks](.github/workflows/product.yml) runs on pushes, pull requests to `main` and manual dispatch. Successful pushes produce a temporary offline Android QA build. Live V2 changes and mobile releases require separate steps.
+[Product checks](.github/workflows/product.yml) runs on pushes, pull requests to `main` and manual dispatch. Successful pushes produce offline demos for Android and the iOS Simulator. Live V2 changes and mobile releases require separate steps.
 
 ## SoCLaaS setup for V2
 

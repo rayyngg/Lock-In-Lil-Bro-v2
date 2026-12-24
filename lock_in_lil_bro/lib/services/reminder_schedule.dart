@@ -11,7 +11,9 @@ const _leadTimes = [
 Iterable<int> reminderIds(String taskId) =>
     _leadTimes.asMap().keys.map((index) => _notificationId(taskId, index));
 
-Iterable<({int id, DateTime time, String label})> upcomingReminders({
+typedef TaskReminder = ({int id, DateTime time, String label});
+
+Iterable<TaskReminder> upcomingReminders({
   required String taskId,
   required DateTime dueDate,
   required DateTime now,

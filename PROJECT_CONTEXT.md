@@ -8,11 +8,11 @@ This is the technical handoff for future chats. It records the last verified pro
 
 | Area | Recorded state |
 | --- | --- |
-| Product | Flutter scheduler, task planner and focus tracker. Android is the verified emulator target. |
+| Product | Flutter scheduler, task planner and focus tracker. Android was the original emulator target. The `ios` branch adds iPhone and iPad checks. |
 | Git | Eight commits from `refine` reached `main` at [b52c7bc](https://github.com/rayyngg/Lock-In-Lil-Bro-v2/commit/b52c7bc). That integration was a fast-forward. **All future merges require an explicit merge commit.** |
 | Backend | All three migrations listed below were applied to **Lock in Lil Bro V2**. Deployed grants, the payment trigger and five function bodies matched the isolated test database. |
 | Evidence | [Main workflow](https://github.com/rayyngg/Lock-In-Lil-Bro-v2/actions/runs/51364651912) passed. Local verification included 50 Flutter tests, 13 Edge Function tests, SQL and concurrency checks. Flutter line coverage was 79.7% for the loaded libraries. |
-| Delivery | GitHub builds a separate offline Android QA package. Publishing a production mobile release is a separate step. |
+| Delivery | [Product checks](.github/workflows/product.yml) builds offline Android and iOS Simulator packages on push. Signing, device validation and publishing a production release are separate steps. |
 
 These are historical results. For current status, fetch `origin`, check the latest workflow for the exact commit, and compare the linked V2 migration list with the repository. A clean Git tree says nothing about remote database drift.
 
@@ -26,9 +26,10 @@ All application paths in this section start in [lock_in_lil_bro/](lock_in_lil_br
 | [lib/views/](lock_in_lil_bro/lib/views/) and [lib/widget/](lock_in_lil_bro/lib/widget/) | Profile, Calendar, Focus, Big Bro, Insights, Settings, shop and shared form controls |
 | [lib/models/](lock_in_lil_bro/lib/models/) and [lib/services/](lock_in_lil_bro/lib/services/) | Serialization, repositories, rewards, avatars, device tagging, local notifications and AI calls |
 | [Android activity](lock_in_lil_bro/android/app/src/main/kotlin/com/example/lock_in_lil_bro/MainActivity.kt) | Do Not Disturb and screen pinning via the Flutter method channel |
+| [iOS app delegate](lock_in_lil_bro/ios/Runner/AppDelegate.swift) and [entitlements](lock_in_lil_bro/ios/Runner/Runner.entitlements) | Flutter scene registration, foreground task alerts, Guided Access status and Keychain configuration |
 | [supabase/functions/](lock_in_lil_bro/supabase/functions/) | Active Edge Functions and shared HTTP, provider and validation code |
 | [supabase/migrations/](lock_in_lil_bro/supabase/migrations/) and [supabase/tests/](lock_in_lil_bro/supabase/tests/) | V2 database changes, authorization checks, transaction tests and offline Edge Function tests |
-| [test/](lock_in_lil_bro/test/), [integration_test/](lock_in_lil_bro/integration_test/) and [tool/qa.dart](lock_in_lil_bro/tool/qa.dart) | Flutter host tests, Android journey and offline demo entry point |
+| [test/](lock_in_lil_bro/test/), [integration_test/](lock_in_lil_bro/integration_test/) and [tool/qa.dart](lock_in_lil_bro/tool/qa.dart) | Flutter host tests, Android, iPhone and iPad journeys and offline demo entry point |
 
 The [Orbital README](README.orbital.md), [SQL archive](lock_in_lil_bro/supabase/sql/README.md) and [deployed snapshots](lock_in_lil_bro/supabase/deployed-snapshot/) are historical. The SQL suite uses a baseline schema plus the migrations. The migrations alone assume pre-existing tables. The local config's project name does not prove which hosted project is linked.
 
@@ -39,6 +40,7 @@ The [Orbital README](README.orbital.md), [SQL archive](lock_in_lil_bro/supabase/
 - Supabase Auth identifies the account. Profile data, avatar references and device registrations live in `profiles`, Storage and `user_devices`. Sign-out clears the active theme. Cached preferences are scoped by account.
 - Profile and Calendar share schedule actions. Task deadlines are serialized as UTC instants and displayed locally. Events use local wall time for both creation and editing. Changing either conversion can move saved appointments.
 - A failed completion or deletion must leave the item available for retry. Task reminder IDs depend on the task ID and original offset index. Reordering offsets can break cancellation.
+- [Reminder scheduling](lock_in_lil_bro/lib/services/task_reminder_service.dart) serializes updates and clears alerts on account changes. On iOS the nearest 64 future task alerts occupy the app’s pending notification slots. The queue refills after schedule changes, startup and resume. Later alerts require reopening the app if the queue fills. The offline entry point leaves scheduling disabled.
 - Recommended sorting weights importance at 40%, deadline proximity at 30% and estimated work at 30%. Sorting has no effect on rewards.
 
 ### Coins and inventory
@@ -52,6 +54,7 @@ The [Orbital README](README.orbital.md), [SQL archive](lock_in_lil_bro/supabase/
 ### Focus and AI
 
 - One trip to the background counts once until resume. A brief inactive state alone does not count. The count is saved with the completed session. Prior unrecorded disruptions cannot be reconstructed.
+- Android checks notification policy access before starting. On iOS and iPadOS, the same session and reward code runs without Android permissions. The native channel quiets this app’s foreground task alerts and reads Guided Access status. System Do Not Disturb and Guided Access are user-controlled on personal devices.
 - `generate-big-bro-plan` submits task details and revision context to NUS SoCLaaS. Users review a proposal before the app inserts accepted subtasks in a batch. `generate-bro-insight` sends aggregate metrics to the provider and stores the result in `bro_productivity_insights`.
 - Both functions validate the signed-in user in the handler. Preserve these checks when editing [function configuration](lock_in_lil_bro/supabase/config.toml) or authentication. Keep provider credentials server-side. The [root README](README.md#soclaas-setup-for-v2) explains provisioning.
 - Insight caching uses `user_activity_state`. The handler fetches up to 300 completed tasks and 300 recent sessions. It distinguishes the last seven days from totals over the returned task sample. Test changes against both cached and refreshed results.
@@ -70,5 +73,5 @@ Read migrations in order. Later definitions supersede earlier ones. For the next
 
 - Check notification delivery across a restart, Do Not Disturb recovery and screen pinning on physical Android devices.
 - Verify real email confirmation, avatar storage and the live AI provider with a designated test account before a mobile release. The emulator journey uses an in-memory backend.
-- Test iOS on a Mac before claiming support. The current focus controls depend on Android.
+- Check the exact commit’s macOS job and follow [hardware checks](TESTING.md#before-a-production-release) before distribution. The iOS target starts at 13.0. CI builds without distribution signing and tests selected Simulator runtimes. The example bundle ID still needs replacing for distribution.
 - Keep mobile distribution separate from GitHub branch updates and database deployments. Record the app build and distribution channel when a release actually ships.

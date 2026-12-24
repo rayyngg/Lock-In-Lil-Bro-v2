@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:lock_in_lil_bro/main.dart';
 import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
 import 'package:lock_in_lil_bro/services/focus_mode_service.dart';
+import 'package:lock_in_lil_bro/services/task_reminder_service.dart';
 import '../test/support/test_backend.dart';
 
 void main() {
@@ -30,6 +31,7 @@ void main() {
         await FocusModeService.isGuidedAccessActive();
         await FocusModeService.setFocusActive(true);
         await FocusModeService.setFocusActive(false);
+        await TaskReminderService.instance.initialize(prompt: false);
       }
       final server = TestBackend();
       await server.initialize();

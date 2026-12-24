@@ -1,8 +1,15 @@
 # Testing Lock in Lil Bro
 
-[Product checks](https://github.com/rayyngg/Lock-In-Lil-Bro-v2/actions/workflows/product.yml) runs on pushes, pull requests to main and manual dispatch. Flutter and backend checks gate the Android build. A successful push produces a seven-day offline QA APK. Download it from the workflow run's Artifacts section. The package uses the .qa suffix so it can coexist with the regular app.
+[Product checks](https://github.com/rayyngg/Lock-In-Lil-Bro-v2/actions/workflows/product.yml) runs on pushes, pull requests to main and manual dispatch. Flutter and backend checks gate the Android build. The macOS job compiles the unsigned iOS release and runs the app on iPhone and iPad Simulators. Each successful push produces an Android APK and an iOS Simulator archive, both with a `.qa` suffix on the application ID. Download them from **Artifacts** within seven days.
 
-The APK signs into a synthetic account. API responses, preferences and secure storage are in memory. Restarting resets the demo. Use synthetic input only. Background notifications, physical focus restrictions, real photo uploads, email verification and live AI responses require separate device or staging checks. CI has no production credentials and does not deploy database or function changes.
+Both demos sign into a synthetic account. API responses, preferences and secure storage are in memory. Restarting resets the demo. Use synthetic input only. Background notifications, physical focus restrictions, real photo uploads, email verification and live AI responses require separate device or staging checks. CI has no production credentials and does not deploy database or function changes.
+
+## Try the iOS Simulator build
+
+1. Open **Actions → Product checks**. Select a successful push for the desired branch and commit. Download the **offline-ios-simulator** artifact and extract the outer GitHub archive once. Keep `LockInLilBro-Simulator.zip` intact.
+2. **On Windows**, an optional browser service such as [Appetize](https://docs.appetize.io/platform/app-management/uploading-apps/ios) accepts this inner ZIP. Check the [free plan limits](https://appetize.io/pricing) first. Upload only the offline demo if you are comfortable sharing the build with that service. Select an iPhone or iPad and start a session.
+3. **On a Mac**, open [Xcode Simulator](https://docs.flutter.dev/platform-integration/ios/setup), unzip the inner archive on the Mac and drag `Runner.app` onto a running Simulator. Launch **Lock in Lil Bro**.
+4. Check the **OFFLINE QA** banner. Add a task on Profile, complete it from Calendar and run a short Focus session. Verify History and Insights. The Simulator build cannot be installed directly on a physical device.
 
 ## Local checks
 
@@ -19,18 +26,37 @@ flutter build apk --debug --no-pub
 flutter test --no-pub integration_test -d emulator-5554 --reporter expanded
 ```
 
-Use the ID from `flutter devices` for a dedicated test emulator. Flutter can replace the installed debug package. The Android test uses the normal app widgets and Supabase SDK with an in-memory HTTP client. It bypasses live sign-in and startup permission prompts.
+Use the ID from `flutter devices` for a dedicated test emulator. Flutter can replace the installed debug package. The device tests use the normal app widgets and Supabase SDK with an in-memory HTTP client. They bypass live sign-in and startup permission prompts.
+
+## Build and test on a Mac
+
+Use Flutter 3.44.0, a compatible Xcode with iOS runtimes and the [Flutter iOS setup](https://docs.flutter.dev/platform-integration/ios/setup). The Runner project targets iPhone and iPad from OS version 13.0. Native plugins use Swift Package Manager. Prepare the placeholder `.env` described in [local checks](#local-checks).
+
+From the repository root, start Simulator and select an iPhone. Replace `SIMULATOR_ID` with its ID from `flutter devices`. Repeat the test with an iPad from **File → Open Simulator**.
+
+```sh
+cd lock_in_lil_bro
+flutter pub get --enforce-lockfile
+open -a Simulator
+flutter devices
+flutter build ios --release --no-codesign --no-pub
+flutter test --no-pub integration_test -d SIMULATOR_ID --reporter expanded
+flutter run --no-pub -d SIMULATOR_ID --target tool/qa.dart
+```
+
+For a physical iPhone or iPad, open `ios/Runner.xcworkspace`. In **Runner → Signing & Capabilities**, choose a personal team and a unique bundle identifier for local testing. Keep signing details private. Follow [Apple's free personal testing limits](https://developer.apple.com/help/account/basics/about-your-developer-account/). Connect and trust the device, enable Developer Mode where required, then use its ID with `flutter run`. Use the [connected configuration](docs/DOCUMENTATION_GUIDE.md#work-with-the-connected-app) for live account checks.
 
 ## What each suite checks
 
 | Suite | Behavior |
 | --- | --- |
-| Flutter models and reminder tests | Serialization, reward parsing, date and time labels, notification offsets and stable cancellation IDs |
+| Flutter models and reminder tests | Serialization, reward parsing, date and time labels, stable cancellation IDs, iOS permission denial, nearest 64 alerts, queue refill, retry and logout |
 | Widget and screen tests | Forms, calendar, failed writes, notification calls, profile edits, shop balance and restores, focus permission denial, background transitions and failed saves, AI plan acceptance and insight retries |
 | Repository integration | Supabase SDK request shapes, session handling, account scoping, wall time versus UTC, cross-device theme sync, focus durations and batch inserts |
 | Edge Function handlers | Authentication, inputs, cache invalidation, weekly disruption totals and rates, provider errors, retry, response validation and aggregate-only prompts |
 | PostgreSQL 17 | Account isolation, credit permissions, profile upserts, triggers, reward thresholds, atomic purchases, old and new shop requests, bounded restores and repeat calls |
 | Android emulator | Sign in, restore the account theme, create and complete a task from Calendar, verify Profile and reset the theme on sign-out |
+| iPhone and iPad Simulators | Same account and schedule journey, native Keychain write/read/delete, notification initialization, Guided Access status, Focus start and stop, history and sign-out |
 
 Flutter coverage is in `coverage/lcov.info`. It measures lines in libraries loaded by the host tests. It excludes native code, the device test, SQL and Edge Functions.
 
@@ -52,7 +78,11 @@ This checks the repository snapshot and migrations included by the test script. 
 
 ## Before a production release
 
-Use a dedicated staging account and synthetic tasks. Verify email verification and session restore, avatar upload and removal, remote AI model availability, and failed network requests. On hardware check notification delivery and cancellation across a restart, permission denial, focus start, interruption, stop and restoration of the previous Do Not Disturb setting. Verify balances and purchased cosmetics after switching devices. Run iOS tests on a Mac before claiming iOS support.
+Use a dedicated test account and synthetic tasks. Verify email confirmation and session restore, avatar upload and removal, remote AI model availability and failed network requests. Check balances, purchased cosmetics and schedule times after switching between Android and iOS.
+
+- On physical devices, allow and deny notifications. Set a deadline 62 minutes ahead and verify the one-hour alert after two minutes. Check editing, cancellation, restart and logout. Repeat with the app in the background.
+- On iPhone and iPad repeat in portrait and landscape, including a narrow iPad window. Pick and cancel a photo, then try a real camera-roll HEIC image. Verify [Focus controls](docs/USER_GUIDE.md#run-a-focus-session) with Guided Access off and on. During a session, check for quiet foreground task alerts and confirm that regular alerts return after stopping. System Do Not Disturb and Guided Access remain under the user's control.
+- On Android verify Do Not Disturb permission, the screen pinning prompt, interruptions and restoration of the previous notification filter. On both platforms interrupt twice and retry a failed save. Verify the duration, disruption count and reward are recorded once.
 
 ## Cosmetic and focus rollout
 

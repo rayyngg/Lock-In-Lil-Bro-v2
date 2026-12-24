@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:lock_in_lil_bro/services/auth_service.dart';
 import 'package:lock_in_lil_bro/services/calendar_cosmetic_service.dart';
+import 'package:lock_in_lil_bro/services/task_reminder_service.dart';
 import 'package:lock_in_lil_bro/views/login_view.dart';
 
 class AuthGate extends StatefulWidget {
@@ -30,6 +31,9 @@ class _AuthGateState extends State<AuthGate> {
     _authSubscription = AuthService.authStateChanges.listen((event) async {
       final session = event.session;
       if (_session?.user.id == session?.user.id) return;
+      if (_session != null) {
+        unawaited(TaskReminderService.instance.clearAccount());
+      }
       setState(() => _session = session);
       await CalendarCosmeticService.loadCachedTheme();
       if (mounted && session != null && session.user.id == _session?.user.id) {
@@ -64,6 +68,9 @@ class _AuthGateState extends State<AuthGate> {
       return const LoginView();
     }
 
-    return widget.authenticatedChild;
+    return KeyedSubtree(
+      key: ValueKey(_session!.user.id),
+      child: widget.authenticatedChild,
+    );
   }
 }
