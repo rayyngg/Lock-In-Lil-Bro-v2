@@ -73,5 +73,5 @@ Read migrations in order. Later definitions supersede earlier ones. For the next
 
 - Check notification delivery across a restart, Do Not Disturb recovery and screen pinning on physical Android devices.
 - Verify real email confirmation, avatar storage and the live AI provider with a designated test account before a mobile release. The emulator journey uses an in-memory backend.
-- Check the exact commit’s macOS job and follow [hardware checks](TESTING.md#before-a-production-release) before distribution. The iOS target starts at 13.0. CI builds without distribution signing and tests selected Simulator runtimes. The example bundle ID still needs replacing for distribution.
+- Check the exact commit’s macOS build, iPhone and iPad jobs and follow [hardware checks](TESTING.md#before-a-production-release) before distribution. The iOS target starts at 13.0. CI builds without distribution signing and tests selected Simulator runtimes. The example bundle ID still needs replacing for distribution.
 - Keep mobile distribution separate from GitHub branch updates and database deployments. Record the app build and distribution channel when a release actually ships.

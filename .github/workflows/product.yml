@@ -71,43 +71,48 @@ jobs:
         run: psql -X -q -h 127.0.0.1 -U postgres -d lil_bro_test -f supabase/tests/database.sql
 
   ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [build, iPhone, iPad]
     # Use the other standard Mac pool on retry if GitHub cannot assign a host.
     runs-on: ${{ github.run_attempt == 1 && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: ./.github/actions/flutter
       - name: Compile the iPhone and iPad app without signing
+        if: matrix.target == 'build'
         run: |
           xcodebuild -version
           flutter build ios --release --no-codesign --no-pub
-      - name: Run on iPhone and iPad
+      - name: Run on ${{ matrix.target }}
+        if: matrix.target != 'build'
+        env:
+          FAMILY: ${{ matrix.target }}
         run: |
-          for family in iPhone iPad; do
-            simulator=$(xcrun simctl list devices available -j | jq -cer --arg family "$family" '
-              [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))]
-              | sort_by(.key | split("iOS-")[1] | split("-") | map(tonumber)) | reverse
-              | [.[] | .key as $runtime | .value[] | select(.name | startswith($family)) | {name, udid, runtime: $runtime}][0]')
-            device=$(jq -er '.udid' <<< "$simulator")
-            jq -r '"Testing \(.name) with \(.runtime)"' <<< "$simulator"
-            xcrun simctl bootstatus "$device" -b
-            flutter test --no-pub integration_test -d "$device" --reporter expanded
-            xcrun simctl shutdown "$device"
-          done
+          simulator=$(xcrun simctl list devices available -j | jq -cer --arg family "$FAMILY" '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))]
+            | sort_by(.key | split("iOS-")[1] | split("-") | map(tonumber)) | reverse
+            | [.[] | .key as $runtime | .value[] | select(.name | startswith($family)) | {name, udid, runtime: $runtime}][0]')
+          device=$(jq -er '.udid' <<< "$simulator")
+          jq -r '"Testing \(.name) with \(.runtime)"' <<< "$simulator"
+          xcrun simctl bootstatus "$device" -b
+          flutter test --no-pub integration_test -d "$device" --reporter expanded
       - name: Package the offline iOS Simulator demo
-        if: github.event_name == 'push'
+        if: matrix.target == 'build' && github.event_name == 'push'
         run: |
           # Only this disposable build gets a separate application identifier.
-          echo 'QA_BUNDLE_SUFFIX=.qa' >> ios/Flutter/Debug.xcconfig
+          printf '\nQA_BUNDLE_SUFFIX=.qa\nONLY_ACTIVE_ARCH=NO\n' >> ios/Flutter/Debug.xcconfig
           flutter build ios --debug --simulator --no-pub --target tool/qa.dart
           app=build/ios/iphonesimulator/Runner.app
           lipo -archs "$app/Runner"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.example.lockInLilBro.qa
           ditto -c -k --norsrc --keepParent "$app" build/ios/LockInLilBro-Simulator.zip
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.event_name == 'push'
+        if: matrix.target == 'build' && github.event_name == 'push'
         with:
           name: offline-ios-simulator-${{ github.sha }}
           path: lock_in_lil_bro/build/ios/LockInLilBro-Simulator.zip
