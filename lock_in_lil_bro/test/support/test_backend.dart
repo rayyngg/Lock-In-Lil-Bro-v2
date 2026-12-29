@@ -12,6 +12,7 @@ class TestBackend {
   static const userId = '00000000-0000-4000-8000-000000000001';
   static const email = 'tester@example.invalid';
   final requests = <http.Request>[];
+  final responseDelays = <String, Future<void>>{};
   final unexpected = <String>[];
   final tasks = <Map<String, dynamic>>[];
   final events = <Map<String, dynamic>>[];
@@ -51,6 +52,15 @@ class TestBackend {
   }
 
   Future<http.Response> _respond(http.Request request) async {
+    // Capture the response before waiting, as a slow read can arrive after
+    // the client has already saved a newer version of the same data.
+    final response = await _route(request);
+    final delay = responseDelays['${request.method} ${request.url.path}'];
+    if (delay != null) await delay;
+    return response;
+  }
+
+  Future<http.Response> _route(http.Request request) async {
     if (!request.url.path.startsWith('/auth/')) requests.add(request);
     final path = request.url.path;
     final route = '${request.method} $path';
@@ -253,9 +263,12 @@ class TestBackend {
               ...data as Map<String, dynamic>,
             });
           }
-          return body is List
-              ? http.Response('', 201, request: request)
-              : json(rows.last, 201);
+          if (body is List) {
+            return query.containsKey('select')
+                ? json(rows.sublist(rows.length - batch.length), 201)
+                : http.Response('', 201, request: request);
+          }
+          return json(rows.last, 201);
         case 'PATCH':
           final row = match.single;
           row.addAll(body as Map<String, dynamic>);

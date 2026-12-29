@@ -13,17 +13,19 @@ abstract class ScheduleView extends StatefulWidget {
     required this.onTaskCompleted,
     required this.onTaskDeleted,
     required this.onEventDeleted,
-    this.onTasksChanged,
-    this.onEventsChanged,
+    this.onTaskUpdated,
+    this.onEventUpdated,
   });
 
+  // Parents replace snapshots after writes so each view can reuse its
+  // derived ordering and day groups while the data is unchanged.
   final List<Task> tasks;
   final List<Event> events;
   final Future<void> Function(Task) onTaskCompleted;
   final Future<void> Function(Task) onTaskDeleted;
   final Future<void> Function(Event) onEventDeleted;
-  final Future<void> Function()? onTasksChanged;
-  final Future<void> Function()? onEventsChanged;
+  final ValueChanged<Task>? onTaskUpdated;
+  final ValueChanged<Event>? onEventUpdated;
 }
 
 abstract class ScheduleViewState<T extends ScheduleView> extends State<T> {
@@ -50,7 +52,7 @@ abstract class ScheduleViewState<T extends ScheduleView> extends State<T> {
       },
     );
 
-    if (confirmed == true) {
+    if (mounted && confirmed == true) {
       await widget.onTaskCompleted(task);
     }
   }
@@ -59,21 +61,18 @@ abstract class ScheduleViewState<T extends ScheduleView> extends State<T> {
   Future<void> deleteEvent(Event event) => widget.onEventDeleted(event);
 
   Future<void> editTask(Task task) async {
-    final didUpdate = await showDialog<bool>(
+    final updated = await showDialog<Task>(
       context: context,
       builder: (context) {
         return EditTaskDialog(task: task);
       },
     );
 
-    if (didUpdate == true) {
-      await widget.onTasksChanged?.call();
-
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Task updated.')));
-      }
+    if (mounted && updated != null) {
+      widget.onTaskUpdated?.call(updated);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Task updated.')));
     }
   }
 
@@ -85,14 +84,11 @@ abstract class ScheduleViewState<T extends ScheduleView> extends State<T> {
       },
     );
 
-    if (updatedEvent != null) {
-      await widget.onEventsChanged?.call();
-
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Event updated.')));
-      }
+    if (mounted && updatedEvent != null) {
+      widget.onEventUpdated?.call(updatedEvent);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Event updated.')));
     }
   }
 

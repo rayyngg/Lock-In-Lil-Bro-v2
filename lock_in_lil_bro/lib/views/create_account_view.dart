@@ -113,7 +113,11 @@ class _CreateAccountViewState extends State<CreateAccountView> {
                 backgroundColor: theme.colorScheme.primaryContainer,
                 backgroundImage: selectedAvatar == null
                     ? null
-                    : FileImage(File(selectedAvatar.path)),
+                    : ResizeImage(
+                        FileImage(File(selectedAvatar.path)),
+                        width: (112 * MediaQuery.devicePixelRatioOf(context))
+                            .ceil(),
+                      ),
                 child: selectedAvatar == null
                     ? Icon(
                         Icons.person,

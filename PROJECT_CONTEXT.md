@@ -38,10 +38,12 @@ The [Orbital README](README.orbital.md), [SQL archive](lock_in_lil_bro/supabase/
 ### Accounts and schedules
 
 - Supabase Auth identifies the account. Profile data, avatar references and device registrations live in `profiles`, Storage and `user_devices`. Sign-out clears the active theme. Cached preferences are scoped by account.
+- [Home](lock_in_lil_bro/lib/main.dart) loads tasks and events independently. The account-keyed home keeps visited tabs in memory. Focus history and Insights load on first use. A new account gets fresh tab state. Concurrent profile syncs for the same user share only the in-flight request.
 - Profile and Calendar share schedule actions. Task deadlines are serialized as UTC instants and displayed locally. Events use local wall time for both creation and editing. Changing either conversion can move saved appointments.
+- Replace schedule lists on writes. The views use list identity to invalidate cached sort orders and calendar day groups. Edits and accepted plans use the rows returned by Supabase. These caches last for the current home session and do not establish balances or ownership.
 - A failed completion or deletion must leave the item available for retry. Task reminder IDs depend on the task ID and original offset index. Reordering offsets can break cancellation.
 - [Reminder scheduling](lock_in_lil_bro/lib/services/task_reminder_service.dart) serializes updates and clears alerts on account changes. On iOS the nearest 64 future task alerts occupy the app’s pending notification slots. The queue refills after schedule changes, startup and resume. Later alerts require reopening the app if the queue fills. The offline entry point leaves scheduling disabled.
-- Recommended sorting weights importance at 40%, deadline proximity at 30% and estimated work at 30%. Sorting has no effect on rewards.
+- [Recommended sorting](lock_in_lil_bro/lib/models/task_order.dart) weights importance at 40%, deadline proximity at 30% and estimated work at 30%. Scores are computed once per task and the order expires on a local date change. Sorting has no effect on rewards.
 
 ### Coins and inventory
 
@@ -58,6 +60,7 @@ The [Orbital README](README.orbital.md), [SQL archive](lock_in_lil_bro/supabase/
 - `generate-big-bro-plan` submits task details and revision context to NUS SoCLaaS. Users review a proposal before the app inserts accepted subtasks in a batch. `generate-bro-insight` sends aggregate metrics to the provider and stores the result in `bro_productivity_insights`.
 - Both functions validate the signed-in user in the handler. Preserve these checks when editing [function configuration](lock_in_lil_bro/supabase/config.toml) or authentication. Keep provider credentials server-side. The [root README](README.md#soclaas-setup-for-v2) explains provisioning.
 - Insight caching uses `user_activity_state`. The handler fetches up to 300 completed tasks and 300 recent sessions. It distinguishes the last seven days from totals over the returned task sample. Test changes against both cached and refreshed results.
+- After a task change or saved Focus session, the app rechecks Insights when visible and keeps the previous report on screen during the request. The service still decides whether a new report is needed. Manual refresh requests a new report.
 
 ## V2 migration history
 

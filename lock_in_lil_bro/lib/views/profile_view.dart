@@ -1,9 +1,8 @@
-import 'dart:math' show max;
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:lock_in_lil_bro/models/event.dart';
 import 'package:lock_in_lil_bro/models/task.dart';
+import 'package:lock_in_lil_bro/models/task_order.dart';
 import 'package:lock_in_lil_bro/views/add_event_view.dart';
 import 'package:lock_in_lil_bro/views/add_task_view.dart';
 import 'package:lock_in_lil_bro/views/schedule_view.dart';
@@ -18,12 +17,16 @@ class ProfileView extends ScheduleView {
     required super.onTaskCompleted,
     required super.onTaskDeleted,
     required super.onEventDeleted,
-    super.onTasksChanged,
-    super.onEventsChanged,
+    super.onTaskUpdated,
+    super.onEventUpdated,
+    this.taskStatus,
+    this.eventStatus,
   });
 
   final Future<void> Function(Task) onTaskAdded;
   final Future<void> Function(Event) onEventAdded;
+  final Widget? taskStatus;
+  final Widget? eventStatus;
 
   @override
   State<ProfileView> createState() => _ProfileViewState();
@@ -32,54 +35,18 @@ class ProfileView extends ScheduleView {
 class _ProfileViewState extends ScheduleViewState<ProfileView> {
   String _sortOption = 'Default';
 
-  double _algorithmScore(Task task, List<Task> tasks) {
-    final today = DateUtils.dateOnly(DateTime.now());
-    int daysRemaining(Task item) =>
-        DateUtils.dateOnly(item.dueDate).difference(today).inDays;
+  late TaskOrder _order = TaskOrder(widget.tasks);
+  late List<Event> _events = _sortEvents();
 
-    final daysUntilDue = daysRemaining(task);
-    final maxDaysUntilDue = tasks.map(daysRemaining).reduce(max);
-    final maxEstimatedHours = tasks
-        .map((task) => task.estimatedDuration.inMinutes / 60)
-        .reduce(max);
+  List<Event> _sortEvents() =>
+      List.of(widget.events)
+        ..sort((a, b) => a.eventDate.compareTo(b.eventDate));
 
-    final importanceScore = task.importance.score / 3;
-    final dueDateScore = maxDaysUntilDue <= 0
-        ? 1.0
-        : 1 - (daysUntilDue.clamp(0, maxDaysUntilDue) / maxDaysUntilDue);
-    final hoursScore = maxEstimatedHours <= 0
-        ? 0.0
-        : (task.estimatedDuration.inMinutes / 60) / maxEstimatedHours;
-
-    return (importanceScore * 0.4) + (dueDateScore * 0.3) + (hoursScore * 0.3);
-  }
-
-  List<Task> _rankTasks(List<Task> tasks) {
-    if (tasks.isEmpty) {
-      return tasks;
-    }
-
-    switch (_sortOption) {
-      case 'Due date':
-        final dueDateTasks = List<Task>.from(tasks);
-        dueDateTasks.sort((a, b) => a.dueDate.compareTo(b.dueDate));
-        return dueDateTasks;
-      case 'Algorithm':
-        final algorithmTasks = List<Task>.from(tasks);
-        algorithmTasks.sort((a, b) {
-          final scoreComparison = _algorithmScore(
-            b,
-            tasks,
-          ).compareTo(_algorithmScore(a, tasks));
-          if (scoreComparison != 0) {
-            return scoreComparison;
-          }
-          return a.dueDate.compareTo(b.dueDate);
-        });
-        return algorithmTasks;
-      default:
-        return tasks;
-    }
+  @override
+  void didUpdateWidget(ProfileView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tasks != oldWidget.tasks) _order = TaskOrder(widget.tasks);
+    if (widget.events != oldWidget.events) _events = _sortEvents();
   }
 
   Future<void> _openAddTask(BuildContext context) async {
@@ -87,7 +54,7 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
       context,
     ).push<Task>(MaterialPageRoute(builder: (_) => const AddTaskView()));
 
-    if (task != null) {
+    if (mounted && task != null) {
       await widget.onTaskAdded(task);
     }
   }
@@ -108,7 +75,7 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
       MaterialPageRoute(builder: (_) => AddEventView(profileId: currentUserId)),
     );
 
-    if (event != null) {
+    if (mounted && event != null) {
       await widget.onEventAdded(event);
     }
   }
@@ -130,7 +97,6 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
 
   Widget _dismissible<T>(
     T item,
-    List<T> items,
     Future<void> Function(T) onDelete,
     Widget child,
   ) {
@@ -146,7 +112,7 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
       // Only the parent removes an item after a successful database write.
       confirmDismiss: (_) async {
         await onDelete(item);
-        return !items.contains(item);
+        return false;
       },
       child: child,
     );
@@ -204,10 +170,12 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tasks = widget.tasks;
-    final sortedTasks = _rankTasks(tasks);
-    final sortedEvents = List<Event>.from(widget.events)
-      ..sort((a, b) => a.eventDate.compareTo(b.eventDate));
+    final sortedTasks = switch (_sortOption) {
+      'Due date' => _order.byDueDate,
+      'Algorithm' => _order.recommended(DateTime.now()),
+      _ => widget.tasks,
+    };
+    final sortedEvents = _events;
 
     return SafeArea(
       child: DefaultTabController(
@@ -227,94 +195,94 @@ class _ProfileViewState extends ScheduleViewState<ProfileView> {
               Expanded(
                 child: TabBarView(
                   children: [
-                    _section(
-                      controls: [
-                        _addRow('Add Task', () => _openAddTask(context)),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Your tasks',
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
+                    widget.taskStatus ??
+                        _section(
+                          controls: [
+                            _addRow('Add Task', () => _openAddTask(context)),
+                            const SizedBox(height: 16),
                             Text(
-                              'Rank by:',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            Flexible(
-                              child: DropdownButton<String>(
-                                isExpanded: true,
-                                alignment: AlignmentDirectional.centerEnd,
-                                value: _sortOption,
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 'Default',
-                                    child: Text('Default'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'Due date',
-                                    child: Text('Due date'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'Algorithm',
-                                    child: Text('Recommended'),
-                                  ),
-                                ],
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(() {
-                                      _sortOption = value;
-                                    });
-                                  }
-                                },
+                              'Your tasks',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Rank by:',
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                Flexible(
+                                  child: DropdownButton<String>(
+                                    isExpanded: true,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    value: _sortOption,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'Default',
+                                        child: Text('Default'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Due date',
+                                        child: Text('Due date'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Algorithm',
+                                        child: Text('Recommended'),
+                                      ),
+                                    ],
+                                    onChanged: (value) {
+                                      if (value != null) {
+                                        setState(() {
+                                          _sortOption = value;
+                                        });
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
                           ],
+                          emptyLabel:
+                              'No tasks yet. Tap the plus button to add one.',
+                          count: sortedTasks.length,
+                          itemBuilder: (context, index) {
+                            final task = sortedTasks[index];
+                            return _dismissible(
+                              task,
+                              deleteTask,
+                              taskTile(task, theme.textTheme.titleMedium),
+                            );
+                          },
                         ),
-                        const SizedBox(height: 8),
-                      ],
-                      emptyLabel:
-                          'No tasks yet. Tap the plus button to add one.',
-                      count: sortedTasks.length,
-                      itemBuilder: (context, index) {
-                        final task = sortedTasks[index];
-                        return _dismissible(
-                          task,
-                          widget.tasks,
-                          deleteTask,
-                          taskTile(task, theme.textTheme.titleMedium),
-                        );
-                      },
-                    ),
-                    _section(
-                      controls: [
-                        _addRow('Add Event', () => _openAddEvent(context)),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Your events',
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                    widget.eventStatus ??
+                        _section(
+                          controls: [
+                            _addRow('Add Event', () => _openAddEvent(context)),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Your events',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          emptyLabel:
+                              'No events yet. Tap the plus button to add one.',
+                          count: sortedEvents.length,
+                          itemBuilder: (context, index) {
+                            final event = sortedEvents[index];
+                            return _dismissible(
+                              event,
+                              deleteEvent,
+                              eventTile(event, theme.textTheme.titleMedium),
+                            );
+                          },
                         ),
-                        const SizedBox(height: 8),
-                      ],
-                      emptyLabel:
-                          'No events yet. Tap the plus button to add one.',
-                      count: sortedEvents.length,
-                      itemBuilder: (context, index) {
-                        final event = sortedEvents[index];
-                        return _dismissible(
-                          event,
-                          widget.events,
-                          deleteEvent,
-                          eventTile(event, theme.textTheme.titleMedium),
-                        );
-                      },
-                    ),
                   ],
                 ),
               ),

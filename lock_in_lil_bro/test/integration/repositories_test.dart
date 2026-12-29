@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lock_in_lil_bro/models/event.dart';
+import 'package:lock_in_lil_bro/services/auth_service.dart';
 import 'package:lock_in_lil_bro/services/big_bro_ai_service.dart';
 import 'package:lock_in_lil_bro/services/big_bro_task_service.dart';
 import 'package:lock_in_lil_bro/services/bro_insight_service.dart';
@@ -32,6 +33,21 @@ void main() {
     server.reject = null;
   });
   tearDown(() => expect(server.unexpected, isEmpty));
+
+  test('concurrent account syncs share work and allow a fresh retry', () async {
+    server.reject = 'GET /rest/v1/profiles';
+    await expectLater(
+      Future.wait([
+        AuthService.ensureProfileAndDevice(),
+        AuthService.ensureProfileAndDevice(),
+      ]),
+      throwsA(isA<PostgrestException>()),
+    );
+    expect(server.requests, hasLength(1));
+    server.reject = null;
+    await AuthService.ensureProfileAndDevice();
+    expect(server.requests.where((r) => r.method == 'GET'), hasLength(2));
+  });
 
   test(
     'editing an event keeps the same local wall time as creating it',
@@ -131,9 +147,13 @@ void main() {
       final steps = plan['subtasks'] as List;
       steps.first['estimated_minutes'] = 1;
       steps.last['estimated_minutes'] = 999;
-      await BigBroTaskService().insertGeneratedSubtasks(
+      final saved = await BigBroTaskService().insertGeneratedSubtasks(
         subtasks: steps,
         finalDueDate: due,
+      );
+      expect(
+        saved.map((task) => task.id),
+        server.tasks.map((row) => row['id']),
       );
       expect(server.requests.length, 2);
       final rows = jsonDecode(server.requests.last.body) as List;

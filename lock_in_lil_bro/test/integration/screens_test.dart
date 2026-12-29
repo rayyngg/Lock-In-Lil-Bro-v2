@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +24,8 @@ void main() {
     await server.signIn();
   });
   setUp(() async {
+    server.requests.clear();
+    server.responseDelays.clear();
     notifications.clear();
     focusCalls.clear();
     focusStates.clear();
@@ -98,6 +102,139 @@ void main() {
     await settle(tester);
   }
 
+  int count(String route) =>
+      server.requests.where((r) => '${r.method} ${r.url.path}' == route).length;
+
+  const insights = 'POST /functions/v1/generate-bro-insight';
+  const history = 'GET /rest/v1/focus_sessions';
+
+  testWidgets('a failed event read can retry without reloading tasks', (
+    tester,
+  ) async {
+    server.reject = 'GET /rest/v1/events';
+    await open(tester);
+    expect(find.text('Your tasks'), findsOneWidget);
+    await tap(tester, find.text('Events'));
+    server.reject = null;
+    await tap(tester, find.text('Retry loading events'));
+    expect(find.text('Your events'), findsOneWidget);
+    expect(count('GET /rest/v1/tasks'), 1);
+    expect(count('GET /rest/v1/events'), 2);
+  });
+
+  testWidgets('tabs load once on demand and keep drafts and reports', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(count(history), 0);
+    expect(count(insights), 0);
+    await tap(tester, find.text('Big Bro'));
+    await tester.enterText(find.byType(TextFormField).first, 'Draft');
+    await tap(tester, find.text('Focus'));
+    await tap(tester, find.text('Insights'));
+    expect(find.text('Cached result'), findsOneWidget);
+    await tap(tester, find.text('Big Bro'));
+    expect(find.text('Draft'), findsOneWidget);
+    await tap(tester, find.text('Insights'));
+    await tap(tester, find.text('Focus'));
+    expect(count(history), 1);
+    expect(count(insights), 1);
+
+    hasDnd = true;
+    await tap(tester, find.text('Lock In'));
+    await tap(tester, find.text('Profile'));
+    await tap(tester, find.text('Focus'));
+    await tap(tester, find.text('Locked In'));
+    expect(count(insights), 1);
+    final report = Completer<void>();
+    server.responseDelays[insights] = report.future;
+    await tester.tap(find.text('Insights'));
+    await tester.pump();
+    expect(find.text('Cached result'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    report.complete();
+    await settle(tester);
+    expect(count(insights), 2);
+    expect(count(history), 1);
+  });
+
+  testWidgets('a delayed history read cannot block or undo a Focus save', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    server.responseDelays[history] = pending.future;
+    hasDnd = true;
+    await open(tester);
+    await tester.tap(find.text('Focus'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(count(history), 1);
+    await tester.tap(find.text('Lock In'));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Locked In'));
+    await tester.pump();
+    await tester.pump();
+    expect(server.sessions.single['ended_at'], isNotNull);
+    pending.complete();
+    await settle(tester);
+    expect(find.textContaining('Disruptions: 0'), findsOneWidget);
+  });
+
+  testWidgets('schedule reads overlap and edits update both cached views', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    server.responseDelays['GET /rest/v1/tasks'] = pending.future;
+    final now = DateTime.now();
+    server.tasks.add({
+      'id': 'task',
+      'user_id': TestBackend.userId,
+      'name': 'Read',
+      'is_completed': false,
+      'due_date': now.toUtc().toIso8601String(),
+    });
+    server.events.add({
+      'id': 'event',
+      'user_id': TestBackend.userId,
+      'profile_id': TestBackend.userId,
+      'name': 'Lecture',
+      'event_date': now.toIso8601String(),
+    });
+    await tester.binding.setSurfaceSize(const Size(850, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.pump();
+    expect(count('GET /rest/v1/tasks'), 1);
+    expect(count('GET /rest/v1/events'), 1);
+    await tester.tap(find.text('Events'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Lecture'), findsOneWidget);
+    pending.complete();
+    await settle(tester);
+    await tap(tester, find.text('Tasks'));
+    await tap(tester, find.text('Calendar'));
+    expect(find.text('Read'), findsOneWidget);
+    expect(find.text('Lecture'), findsOneWidget);
+    await tap(tester, find.text('Profile'));
+    await tap(tester, find.byTooltip('Edit task'));
+    await tester.enterText(find.byType(TextFormField).first, 'Read chapters');
+    await tap(tester, find.text('Save'));
+    expect(find.text('Read chapters'), findsOneWidget);
+    await tap(tester, find.text('Events'));
+    await tap(tester, find.byTooltip('Edit event'));
+    await tester.enterText(find.byType(TextFormField).first, 'Seminar');
+    await tap(tester, find.text('Save'));
+    await tap(tester, find.text('Calendar'));
+    expect(find.text('Read chapters'), findsOneWidget);
+    expect(find.text('Seminar'), findsOneWidget);
+    expect(find.text('Lecture'), findsNothing);
+    expect(count('GET /rest/v1/tasks'), 1);
+    expect(count('GET /rest/v1/events'), 1);
+    expect(notifications.where((c) => c.method == 'cancel'), hasLength(10));
+  });
+
   testWidgets(
     'event list keeps a rejected deletion and removes a successful swipe',
     (tester) async {
@@ -149,6 +286,8 @@ void main() {
       expect(server.tasks, isEmpty);
       await tap(tester, find.text('Use this plan'));
       expect(server.tasks, hasLength(3));
+      expect(count('GET /rest/v1/tasks'), 1);
+      expect(count('GET /rest/v1/events'), 1);
       expect(notifications.where((c) => c.method == 'cancel'), hasLength(15));
       await tap(tester, find.text('Profile'));
       expect(find.text('Read\n\nChapter one'), findsOneWidget);

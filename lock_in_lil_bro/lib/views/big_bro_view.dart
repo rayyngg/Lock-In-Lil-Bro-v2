@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import 'package:lock_in_lil_bro/models/date_labels.dart';
+import 'package:lock_in_lil_bro/models/task.dart';
 import 'package:lock_in_lil_bro/services/big_bro_ai_service.dart';
 import 'package:lock_in_lil_bro/services/big_bro_task_service.dart';
 
 class BigBroView extends StatefulWidget {
   const BigBroView({super.key, required this.onPlanAccepted});
 
-  final Future<void> Function() onPlanAccepted;
+  final ValueChanged<List<Task>> onPlanAccepted;
 
   @override
   State<BigBroView> createState() => _BigBroViewState();
@@ -49,7 +50,7 @@ class _BigBroViewState extends State<BigBroView> {
       lastDate: DateTime(today.year + 5),
     );
 
-    if (picked != null) {
+    if (mounted && picked != null) {
       setState(() {
         _dueDate = picked;
       });
@@ -146,6 +147,7 @@ class _BigBroViewState extends State<BigBroView> {
         previousPlan: _plan,
       );
 
+      if (!mounted) return;
       final normalizedPlan = _normalizePlan(plan);
       final sanitizedPlan = _sanitizePlanDates(normalizedPlan);
 
@@ -198,14 +200,13 @@ class _BigBroViewState extends State<BigBroView> {
     });
 
     try {
-      await _taskService.insertGeneratedSubtasks(
+      final saved = await _taskService.insertGeneratedSubtasks(
         subtasks: subtasks,
         finalDueDate: _dueDate!,
       );
 
-      await widget.onPlanAccepted();
-
       if (!mounted) return;
+      widget.onPlanAccepted(saved);
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Big Bro plan added to your tasks.')),

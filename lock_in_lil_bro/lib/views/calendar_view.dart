@@ -14,8 +14,8 @@ class CalendarView extends ScheduleView {
     required super.onTaskCompleted,
     required super.onTaskDeleted,
     required super.onEventDeleted,
-    super.onTasksChanged,
-    super.onEventsChanged,
+    super.onTaskUpdated,
+    super.onEventUpdated,
   });
 
   @override
@@ -25,6 +25,15 @@ class CalendarView extends ScheduleView {
 class _CalendarViewState extends ScheduleViewState<CalendarView> {
   late DateTime _visibleMonth;
   late DateTime _selectedDate;
+  late List<DateTime?> _monthCells = _buildMonthCells();
+  late Map<DateTime, List<Task>> _tasksByDay = _byDay(
+    widget.tasks,
+    (t) => t.dueDate,
+  );
+  late Map<DateTime, List<Event>> _eventsByDay = _byDay(
+    widget.events,
+    (e) => e.eventDate,
+  );
   CalendarCosmetic _cosmetic = CalendarCosmetic.defaultCosmetic;
 
   static const List<String> _weekDays = [
@@ -76,15 +85,24 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
     super.dispose();
   }
 
-  void _goToPreviousMonth() {
-    setState(() {
-      _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month - 1);
-    });
+  @override
+  void didUpdateWidget(CalendarView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tasks != oldWidget.tasks) {
+      _tasksByDay = _byDay(widget.tasks, (task) => task.dueDate);
+    }
+    if (widget.events != oldWidget.events) {
+      _eventsByDay = _byDay(widget.events, (event) => event.eventDate);
+    }
   }
 
-  void _goToNextMonth() {
+  void _changeMonth(int offset) {
     setState(() {
-      _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month + 1);
+      _visibleMonth = DateTime(
+        _visibleMonth.year,
+        _visibleMonth.month + offset,
+      );
+      _monthCells = _buildMonthCells();
     });
   }
 
@@ -133,26 +151,18 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
     final monthLabel =
         '${_monthNames[_visibleMonth.month - 1]} ${_visibleMonth.year}';
 
-    final tasksByDate = _byDay(widget.tasks, (task) => task.dueDate);
-    final eventsByDate = _byDay(widget.events, (event) => event.eventDate);
-    final selectedTasks = tasksByDate[DateUtils.dateOnly(_selectedDate)] ?? [];
-    final selectedEvents =
-        eventsByDate[DateUtils.dateOnly(_selectedDate)] ?? [];
+    final selectedDay = DateUtils.dateOnly(_selectedDate);
+    final selectedTasks = _tasksByDay[selectedDay] ?? const [];
+    final selectedEvents = _eventsByDay[selectedDay] ?? const [];
+    final header = SliverToBoxAdapter(
+      child: RepaintBoundary(child: _buildCalendarHeader(theme, monthLabel)),
+    );
 
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            SliverToBoxAdapter(
-              child: _buildCalendarHeader(
-                theme,
-                monthLabel,
-                tasksByDate,
-                eventsByDate,
-              ),
-            ),
-          ],
+          headerSliverBuilder: (_, _) => [header],
           body: Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
@@ -202,12 +212,29 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
     );
   }
 
-  Widget _buildCalendarHeader(
-    ThemeData theme,
-    String monthLabel,
-    Map<DateTime, List<Task>> tasksByDate,
-    Map<DateTime, List<Event>> eventsByDate,
-  ) {
+  // The outer scroll view owns scrolling. These fixed seven-column rows
+  // don't need independent viewports, scroll controllers or shrink wrapping.
+  Widget _grid({required double height, required List<Widget> cells}) {
+    return Column(
+      spacing: 8,
+      children: [
+        for (var i = 0; i < cells.length; i += 7)
+          SizedBox(
+            height: height,
+            child: Row(
+              spacing: 8,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = i; j < i + 7; j++) Expanded(child: cells[j]),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCalendarHeader(ThemeData theme, String monthLabel) {
+    final today = DateTime.now();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -215,7 +242,7 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
-              onPressed: _goToPreviousMonth,
+              onPressed: () => _changeMonth(-1),
               icon: const Icon(Icons.chevron_left),
               tooltip: 'Previous month',
             ),
@@ -231,22 +258,16 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
               ),
             ),
             IconButton(
-              onPressed: _goToNextMonth,
+              onPressed: () => _changeMonth(1),
               icon: const Icon(Icons.chevron_right),
               tooltip: 'Next month',
             ),
           ],
         ),
         const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: 7,
-          mainAxisExtent: 40,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          primary: false,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
+        _grid(
+          height: 40,
+          cells: [
             for (final weekday in _weekDays)
               Center(
                 child: Text(
@@ -265,35 +286,20 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
             borderRadius: BorderRadius.circular(16),
           ),
           padding: const EdgeInsets.all(12),
-          child: GridView.count(
-            crossAxisCount: 7,
-            mainAxisExtent: (MediaQuery.sizeOf(context).width / 10).clamp(
-              40.0,
-              64.0,
-            ),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            primary: false,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: _buildMonthCells().map((date) {
+          child: _grid(
+            height: (MediaQuery.sizeOf(context).width / 10).clamp(40.0, 64.0),
+            cells: _monthCells.map((date) {
               if (date == null) {
                 return const SizedBox.shrink();
               }
 
-              final isToday = DateUtils.isSameDay(date, DateTime.now());
+              final isToday = DateUtils.isSameDay(date, today);
               final isSelected = DateUtils.isSameDay(date, _selectedDate);
-              final isCurrentMonth = date.month == _visibleMonth.month;
-
-              final hasTasks = tasksByDate.containsKey(
-                DateUtils.dateOnly(date),
-              );
-              final hasEvents = eventsByDate.containsKey(
-                DateUtils.dateOnly(date),
-              );
+              final hasTasks = _tasksByDay.containsKey(date);
+              final hasEvents = _eventsByDay.containsKey(date);
 
               return GestureDetector(
-                onTap: isCurrentMonth
+                onTap: !isSelected
                     ? () => setState(() {
                         _selectedDate = date;
                       })
@@ -309,9 +315,7 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
                     border: Border.all(
                       color: isSelected
                           ? _cosmetic.primaryColor
-                          : isCurrentMonth
-                          ? theme.colorScheme.outline
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.12),
+                          : theme.colorScheme.outline,
                     ),
                   ),
                   child: Stack(
@@ -321,13 +325,9 @@ class _CalendarViewState extends ScheduleViewState<CalendarView> {
                         child: Text(
                           '${date.day}',
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: isCurrentMonth
-                                ? isSelected
-                                      ? theme.colorScheme.onPrimary
-                                      : theme.colorScheme.onSurface
-                                : theme.colorScheme.onSurface.withValues(
-                                    alpha: 0.40,
-                                  ),
+                            color: isSelected
+                                ? theme.colorScheme.onPrimary
+                                : theme.colorScheme.onSurface,
                             fontWeight: isSelected || isToday
                                 ? FontWeight.w700
                                 : FontWeight.normal,

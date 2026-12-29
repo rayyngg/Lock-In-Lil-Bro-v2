@@ -4,7 +4,9 @@ import 'package:lock_in_lil_bro/models/bro_insight.dart';
 import 'package:lock_in_lil_bro/services/bro_insight_service.dart';
 
 class BroInsightsView extends StatefulWidget {
-  const BroInsightsView({super.key});
+  const BroInsightsView({super.key, this.activityVersion = 0});
+
+  final int activityVersion;
 
   @override
   State<BroInsightsView> createState() => _BroInsightsViewState();
@@ -17,6 +19,7 @@ class _BroInsightsViewState extends State<BroInsightsView> {
   bool _isLoading = false;
   bool _isForceRefreshing = false;
   String? _error;
+  int _request = 0;
 
   @override
   void initState() {
@@ -24,10 +27,17 @@ class _BroInsightsViewState extends State<BroInsightsView> {
     _loadInsight();
   }
 
-  Future<void> _loadInsight({bool forceRefresh = false}) async {
-    if (!mounted) {
-      return;
+  @override
+  void didUpdateWidget(BroInsightsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activityVersion != widget.activityVersion) {
+      _loadInsight();
     }
+  }
+
+  Future<void> _loadInsight({bool forceRefresh = false}) async {
+    if (!mounted || (forceRefresh && _isLoading)) return;
+    final request = ++_request;
 
     setState(() {
       _isLoading = true;
@@ -40,23 +50,11 @@ class _BroInsightsViewState extends State<BroInsightsView> {
 
       final insight = BroInsight.fromMap(data);
 
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _insight = insight;
-      });
+      if (mounted && request == _request) _insight = insight;
     } catch (error) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _error = error.toString();
-      });
+      if (mounted && request == _request) _error = error.toString();
     } finally {
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() {
           _isLoading = false;
           _isForceRefreshing = false;

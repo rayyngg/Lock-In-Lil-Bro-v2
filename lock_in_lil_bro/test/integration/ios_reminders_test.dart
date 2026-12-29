@@ -80,8 +80,23 @@ void main() {
       final last = reminderIds('task-12').last;
       expect(pending, isNot(contains(last)));
       expect(pending.keys, containsAll(reminderIds('task-0')));
+      calls.clear();
+      await service.refillIfNeeded(tasks);
+      expect(calls.map((call) => call.method), ['pendingNotificationRequests']);
+      pending.remove(reminderIds('task-0').first);
+      await service.refillIfNeeded(tasks);
+      expect(
+        calls.where((call) => call.method == 'zonedSchedule'),
+        hasLength(1),
+      );
+      expect(pending, hasLength(64));
       final removed = tasks.removeLast();
+      calls.clear();
       await service.scheduleRemindersForTasks(tasks, removed: removed);
+      expect(
+        calls.where((call) => call.method == 'zonedSchedule'),
+        hasLength(1),
+      );
       expect(pending, hasLength(60));
       expect(pending, contains(last));
       expect(

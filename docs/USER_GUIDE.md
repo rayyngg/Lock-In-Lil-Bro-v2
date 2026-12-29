@@ -25,6 +25,8 @@ Allow notifications on each device where you want reminders. On Android, allow e
 | **Insights** | Review recent activity and suggestions for next week |
 | **Settings** (gear icon) | Change your account details, open the shop or log out |
 
+Switching tabs keeps your place and your unfinished Big Bro draft while the app stays open. Logging out or restarting the app clears that draft. Tasks and events load separately. If one list fails to load, reconnect and tap **Retry loading tasks** or **Retry loading events**. You can still use the other list.
+
 ## Tasks and events
 
 Use a **task** for something you need to finish, such as submitting a lab report. Use an **event** for something happening at a particular time, such as a lab meeting.
@@ -76,7 +78,7 @@ Big Bro sends the submitted task, dates and revision details to NUS SoCLaaS for 
 
 ## Run a focus session
 
-1. Open **Focus** and tap **Lock In**.
+1. Open **Focus** and tap **Lock In**. You can start while **History** loads. The timer keeps running when you switch tabs.
 2. On Android, grant Do Not Disturb access if prompted, return to **Focus** and tap **Lock In** again. Follow any screen pinning prompt. On iPhone and iPad, the timer starts directly and quiets this app’s task alerts while it is on screen.
 3. When you finish, tap **Locked In** to stop. Check **History** for the saved session and any coins earned.
 4. If saving fails, keep the app open, reconnect and tap **Retry save**. The timer and disruption count stay fixed at your original stop time.
@@ -112,7 +114,7 @@ The task limit moves with time. If you earned ten task coins today, the first sl
 
 ## Review your week
 
-Open **Insights** to see your activity and suggestions. The app may reuse a previous report. Pull down or tap **Refresh Insight** to request a fresh one. If the request fails, tap **Try again**.
+Open **Insights** to see your activity and suggestions. When you return after changing tasks or finishing a Focus session, your previous report stays visible while the app checks for updates. Pull down or tap **Refresh Insight** to request a fresh one. If the first load fails, tap **Try again**.
 
 The weekly figures cover the last seven days. The report draws from up to 300 completed tasks and 300 recent focus sessions. Broader task totals can include older completions. Earlier sessions without disruption tracking cannot show missed interruptions. Insights sends aggregate task and focus statistics to the AI provider.
 

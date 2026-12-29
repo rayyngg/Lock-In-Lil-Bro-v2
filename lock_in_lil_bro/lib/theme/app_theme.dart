@@ -122,6 +122,7 @@ class LockLeafMark extends StatelessWidget {
       dimension: size,
       child: Image.asset(
         'assets/images/lock_leaf_logo.png',
+        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
       ),

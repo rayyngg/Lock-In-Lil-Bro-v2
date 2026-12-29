@@ -52,8 +52,8 @@ For a physical iPhone or iPad, open `ios/Runner.xcworkspace`. In **Runner → Si
 
 | Suite | Behavior |
 | --- | --- |
-| Flutter models and reminder tests | Serialization, reward parsing, date and time labels, stable cancellation IDs, iOS permission denial, nearest 64 alerts, queue refill, retry and logout |
-| Widget and screen tests | Forms, calendar, failed writes, notification calls, profile edits, shop balance and restores, focus permission denial, background transitions and failed saves, AI plan acceptance and insight retries |
+| Flutter models and reminder tests | Serialization, reward parsing, date and time labels, task ranking equivalence and day changes, stable cancellation IDs, iOS permission denial, nearest 64 alerts, reuse of pending alerts, queue refill, retry and logout |
+| Widget and screen tests | Independent schedule reads and retry, cached tab state, edits across views, forms, failed writes, notification calls, profile edits, shop balance and restores, focus permission denial, delayed history, background transitions and failed saves, AI plan acceptance and insight retries |
 | Repository integration | Supabase SDK request shapes, session handling, account scoping, wall time versus UTC, cross-device theme sync, focus durations and batch inserts |
 | Edge Function handlers | Authentication, inputs, cache invalidation, weekly disruption totals and rates, provider errors, retry, response validation and aggregate-only prompts |
 | PostgreSQL 17 | Account isolation, credit permissions, profile upserts, triggers, reward thresholds, atomic purchases, old and new shop requests, bounded restores and repeat calls |
@@ -61,6 +61,16 @@ For a physical iPhone or iPad, open `ios/Runner.xcworkspace`. In **Runner → Si
 | iPhone and iPad Simulators | Same account and schedule journey, native Keychain write/read/delete, notification initialization, Guided Access status, Focus start and stop, history and sign-out |
 
 Flutter coverage is in `coverage/lcov.info`. It measures lines in libraries loaded by the host tests. It excludes native code, the device test, SQL and Edge Functions.
+
+### Check responsiveness
+
+Use a physical Android phone, iPhone or iPad with a dedicated test account and synthetic data for frame timing. From the Flutter folder, use `flutter run --profile` and record a trace in Flutter DevTools **Performance**. Compare the same device, refresh rate and data set across builds.
+
+1. Open **Profile**, select **Recommended** with a long task list and scroll. Switch to **Calendar**, select several dates, then return to **Profile**. Compare first use with subsequent visits.
+2. Edit a deadline. Check the ordering and both calendar dates. Start **Focus**, change tabs and return. The timer should catch up without refreshing the entire history every second.
+3. Save a session and return to **Insights**. Confirm the old report stays visible during the update. Log out and sign in to another test account to check for leftover drafts or data.
+
+The automated tests check ordering, request counts and state transitions. Use device traces to check frame pacing and memory use. Emulator and debug timings depend heavily on the host.
 
 ## Disposable database
 

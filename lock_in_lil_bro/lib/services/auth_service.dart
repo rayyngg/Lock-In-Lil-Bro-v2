@@ -8,6 +8,7 @@ import 'package:lock_in_lil_bro/services/device_service.dart';
 
 class AuthService {
   static final SupabaseClient _client = Supabase.instance.client;
+  static final _profileSyncs = <String, Future<AppUserProfile>>{};
 
   static Session? get currentSession => _client.auth.currentSession;
 
@@ -95,8 +96,18 @@ class AuthService {
       throw Exception('No logged-in user.');
     }
 
-    final deviceId = await DeviceService.getOrCreateDeviceId();
+    // Sign-in and AuthGate can receive the same auth event concurrently.
+    // Share only the pending operation, never a cached profile or balance.
+    return _profileSyncs.putIfAbsent(
+      user.id,
+      () => _syncProfile(user).whenComplete(() {
+        _profileSyncs.remove(user.id);
+      }),
+    );
+  }
 
+  static Future<AppUserProfile> _syncProfile(User user) async {
+    final deviceId = await DeviceService.getOrCreateDeviceId();
     final existingProfile = await _client
         .from('profiles')
         .select()

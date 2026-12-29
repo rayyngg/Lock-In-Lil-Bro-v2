@@ -5,7 +5,7 @@ import 'package:lock_in_lil_bro/models/task.dart';
 class BigBroTaskService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
-  Future<void> insertGeneratedSubtasks({
+  Future<List<Task>> insertGeneratedSubtasks({
     required List<dynamic> subtasks,
     required DateTime finalDueDate,
   }) async {
@@ -49,7 +49,8 @@ class BigBroTaskService {
       };
     }).toList();
 
-    await _supabase.from('tasks').insert(rows);
+    final saved = await _supabase.from('tasks').insert(rows).select();
+    return saved.map(Task.fromMap).toList();
   }
 
   String _buildTaskName(Map<String, dynamic> item) {

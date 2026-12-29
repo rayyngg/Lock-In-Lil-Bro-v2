@@ -17,14 +17,21 @@ class TaskReminderService {
       FlutterLocalNotificationsPlugin();
 
   bool _isInitialized = false;
+  Future<void>? _initializing;
   Future<void>? _work;
   bool _needsRefill = false;
+  final _iosRequests = <int, (Task, TaskReminder)>{};
 
-  Future<void> initialize({bool prompt = true}) async {
-    if (_isInitialized) {
-      return;
-    }
+  Future<void> initialize({bool prompt = true, Future<void>? startAfter}) {
+    if (_isInitialized) return Future.value();
+    return _initializing ??= _initialize(
+      prompt,
+      startAfter,
+    ).whenComplete(() => _initializing = null);
+  }
 
+  Future<void> _initialize(bool prompt, Future<void>? startAfter) async {
+    if (startAfter != null) await startAfter;
     tz_data.initializeTimeZones();
     await _setLocalTimeZone();
 
@@ -74,6 +81,15 @@ class TaskReminderService {
   // Keep edits, account changes and resume events in order even when the
   // plugin is still processing earlier requests. A failure must allow retry.
   Future<void> _enqueue(Future<void> Function() action) async {
+    // A fast schedule read can finish before the first frame or while the
+    // OS permission sheet is open. Keep the work in order behind startup.
+    if (_initializing != null) {
+      try {
+        await _initializing;
+      } catch (_) {
+        // Initialization errors are reported by the caller.
+      }
+    }
     if (!_isInitialized) return; // Offline demo
     final result = (_work ?? Future<void>.value())
         .then((_) => action())
@@ -88,6 +104,7 @@ class TaskReminderService {
 
   Future<void> clearAccount() => _enqueue(() async {
     _needsRefill = false;
+    _iosRequests.clear();
     await _notifications.cancelAll();
   });
 
@@ -97,12 +114,19 @@ class TaskReminderService {
 
   Future<void> scheduleRemindersForTasks(
     List<Task> tasks, {
-    Task? added,
+    List<Task>? changed,
     Task? removed,
   }) {
-    final snapshot = List<Task>.of(tasks);
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    final snapshot = List<Task>.of(
+      ios
+          ? tasks
+          : removed != null
+          ? const []
+          : changed ?? tasks,
+    );
     return _enqueue(() async {
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
+      if (ios) {
         await _syncIOS(snapshot);
         return;
       }
@@ -110,13 +134,13 @@ class TaskReminderService {
         await _cancelRemindersForTask(removed);
         return;
       }
-      for (final task in added == null ? snapshot : [added]) {
+      for (final task in snapshot) {
         await _cancelRemindersForTask(task);
         for (final reminder in _reminders(task, DateTime.now())) {
           await _schedule(task, reminder);
         }
       }
-      _needsRefill = false;
+      if (changed == null) _needsRefill = false;
     });
   }
 
@@ -145,14 +169,22 @@ class TaskReminderService {
     _needsRefill = upcoming.length > limit;
     final selected = upcoming.take(limit);
     final ids = {for (final (_, alert) in selected) alert.id};
-    for (final pending in await _notifications.pendingNotificationRequests()) {
-      if (!ids.contains(pending.id)) {
-        await _notifications.cancel(id: pending.id);
+    final pending = await _notifications.pendingNotificationRequests();
+    final pendingIds = pending.map((request) => request.id).toSet();
+    _iosRequests.removeWhere(
+      (id, _) => !ids.contains(id) || !pendingIds.contains(id),
+    );
+    for (final id in pendingIds) {
+      if (!ids.contains(id)) {
+        await _notifications.cancel(id: id);
       }
     }
-    // Scheduling the same identifier replaces its date and content in place.
+    // Reuse only requests we successfully scheduled that iOS still holds.
+    // Edits replace the task instance, even when its reminder IDs are stable.
     for (final (task, reminder) in selected) {
+      if (_iosRequests[reminder.id] == (task, reminder)) continue;
       await _schedule(task, reminder);
+      _iosRequests[reminder.id] = (task, reminder);
     }
   }
 

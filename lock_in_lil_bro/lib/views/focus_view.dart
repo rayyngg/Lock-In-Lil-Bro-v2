@@ -24,7 +24,8 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
   final _focusClock = Stopwatch();
   FocusSession? _activeSession;
 
-  Duration _elapsed = Duration.zero;
+  final _elapsed = ValueNotifier(Duration.zero);
+  bool _visible = false;
 
   bool _isLoading = true;
   bool _busy = false;
@@ -44,9 +45,31 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _syncDisplay();
+  }
+
+  // The stopwatch measures the session independently of tab visibility.
+  // Only the timer label needs a periodic rebuild, and only on screen.
+  void _syncDisplay() {
+    if (!_focusClock.isRunning || !_visible || _backgrounded) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _elapsed.value = _focusClock.elapsed;
+    _timer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      _elapsed.value = _focusClock.elapsed;
+    });
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _elapsed.dispose();
     if (_focusClock.isRunning) {
       _focusClock.stop();
       unawaited(_releaseControls());
@@ -65,8 +88,10 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
         state == AppLifecycleState.paused) {
       if (!_backgrounded) _disruptions++;
       _backgrounded = true;
+      _syncDisplay();
     } else if (state == AppLifecycleState.resumed) {
       _backgrounded = false;
+      _syncDisplay();
       unawaited(
         FocusModeService.startLockTask().catchError((error) {
           debugPrint('Could not reapply lock task after app resume: $error');
@@ -82,8 +107,11 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
       if (!mounted) return;
 
       setState(() {
-        _sessions.clear();
-        _sessions.addAll(sessions);
+        // A save can now finish before the first history response.
+        final known = _sessions.map((session) => session.id).toSet();
+        _sessions.addAll(
+          sessions.where((session) => !known.contains(session.id)),
+        );
         _isLoading = false;
       });
     } catch (error) {
@@ -174,16 +202,12 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
     _focusClock
       ..reset()
       ..start();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() => _elapsed = _focusClock.elapsed);
-    });
-
     setState(() {
       _activeSession = session;
-      _elapsed = Duration.zero;
       _backgrounded = false;
       _disruptions = 0;
     });
+    _syncDisplay();
   }
 
   Future<void> _releaseControls() async {
@@ -211,14 +235,14 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
     // Freeze the first stop attempt. Neither network retries nor callbacks
     // from releasing screen pinning should add time or disruptions.
     if (!_pendingSave) {
-      _timer?.cancel();
       _focusClock.stop();
-      _elapsed = _focusClock.elapsed;
+      _syncDisplay();
+      _elapsed.value = _focusClock.elapsed;
       await _releaseControls();
     }
     final reward = await _repository.endSessionAndAward(
       sessionId: _activeSession!.id,
-      duration: _elapsed,
+      duration: _focusClock.elapsed,
       disruptionCount: _disruptions,
     );
 
@@ -228,7 +252,7 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
 
     setState(() {
       _activeSession = null;
-      _elapsed = Duration.zero;
+      _elapsed.value = Duration.zero;
       _previousDndFilter = null;
 
       _sessions.removeWhere((session) => session.id == completedSession.id);
@@ -320,10 +344,6 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
@@ -365,15 +385,20 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
 
                   const SizedBox(height: 18),
 
-                  Text(
-                    _formatDuration(_elapsed),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'DM Sans',
-                      fontSize: 50,
-                      height: 1,
-                      fontWeight: FontWeight.w400,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                  RepaintBoundary(
+                    child: ValueListenableBuilder<Duration>(
+                      valueListenable: _elapsed,
+                      builder: (_, elapsed, _) => Text(
+                        _formatDuration(elapsed),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: 'DM Sans',
+                          fontSize: 50,
+                          height: 1,
+                          fontWeight: FontWeight.w400,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                   ),
 
@@ -410,7 +435,11 @@ class _FocusViewState extends State<FocusView> with WidgetsBindingObserver {
                 ],
               ),
             ),
-            if (_sessions.isEmpty)
+            if (_isLoading && _sessions.isEmpty)
+              const SliverToBoxAdapter(
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_sessions.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(

@@ -56,7 +56,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
     try {
       final estimatedMinutes =
           int.tryParse(_estimatedMinutesController.text.trim()) ?? 30;
-      await TaskRepository().updateTaskDetails(
+      final saved = await TaskRepository().updateTaskDetails(
         taskId: widget.task.id,
         name: _nameController.text.trim(),
         dueDate: _schedule.value,
@@ -68,7 +68,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
         return;
       }
 
-      Navigator.of(context).pop(true);
+      Navigator.of(context).pop(saved);
     } catch (error) {
       if (!mounted) {
         return;
@@ -150,7 +150,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
         ElevatedButton(

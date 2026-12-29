@@ -47,7 +47,7 @@ class TaskRepository {
     ).copyWith(dueDate: task.dueDate);
   }
 
-  Future<void> updateTaskDetails({
+  Future<Task> updateTaskDetails({
     required String? taskId,
     required String name,
     required DateTime dueDate,
@@ -60,7 +60,7 @@ class TaskRepository {
       throw Exception('You must be logged in to update tasks.');
     }
 
-    await _client
+    final rows = await _client
         .from('tasks')
         .update({
           'name': name,
@@ -71,6 +71,7 @@ class TaskRepository {
         .eq('id', taskId!)
         .eq('user_id', user.id)
         .select();
+    return Task.fromMap(rows.single);
   }
 
   Future<void> deleteTask(String taskId) async {

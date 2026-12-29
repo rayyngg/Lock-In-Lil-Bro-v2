@@ -326,7 +326,12 @@ class _SettingsViewState extends State<SettingsView> {
         CircleAvatar(
           radius: 56,
           backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-          backgroundImage: hasAvatar ? NetworkImage(profile.avatarUrl!) : null,
+          backgroundImage: hasAvatar
+              ? ResizeImage(
+                  NetworkImage(profile.avatarUrl!),
+                  width: (112 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                )
+              : null,
           child: hasAvatar
               ? null
               : Icon(

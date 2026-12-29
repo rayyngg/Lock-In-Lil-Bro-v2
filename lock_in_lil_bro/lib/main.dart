@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -29,13 +31,14 @@ Future<void> main() async {
   );
 
   await CalendarCosmeticService.loadCachedTheme();
+  runApp(const MyApp());
   try {
-    await TaskReminderService.instance.initialize();
+    await TaskReminderService.instance.initialize(
+      startAfter: WidgetsBinding.instance.endOfFrame,
+    );
   } catch (error) {
     debugPrint('Could not initialize task reminders: $error');
   }
-
-  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
@@ -75,24 +78,34 @@ class MyHomePage extends StatefulWidget {
 
 class _MyHomePageState extends State<MyHomePage> {
   int _selectedIndex = 0;
-  final List<Task> _tasks = [];
-  final List<Event> _events = [];
+  List<Task> _tasks = const [];
+  List<Event> _events = const [];
+  final _pages = List<Widget?>.filled(5, null);
+  DateTime _today = DateTime.now();
+  int _activityVersion = 0;
   final TaskRepository _taskRepository = TaskRepository();
   final EventRepository _eventRepository = EventRepository();
   final TaskReminderService _taskReminderService = TaskReminderService.instance;
   late final AppLifecycleListener _lifecycle;
 
-  bool _isLoading = true;
+  static const _loading = Center(child: CircularProgressIndicator());
+  Widget? _taskStatus = _loading;
+  Widget? _eventStatus = _loading;
 
   @override
   void initState() {
     super.initState();
+    _pages[_selectedIndex] = _page(_selectedIndex);
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        if (!_isLoading) _taskReminderService.refillIfNeeded(_tasks);
+        if (!DateUtils.isSameDay(_today, DateTime.now())) {
+          setState(_checkDay);
+        }
+        if (_taskStatus == null) _taskReminderService.refillIfNeeded(_tasks);
       },
     );
-    _loadData();
+    unawaited(_loadTasks());
+    unawaited(_loadEvents());
   }
 
   @override
@@ -101,37 +114,130 @@ class _MyHomePageState extends State<MyHomePage> {
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    try {
-      final tasks = await _taskRepository.fetchTasks();
+  Widget _retry(String label, VoidCallback retry) => Center(
+    child: TextButton.icon(
+      onPressed: retry,
+      icon: const Icon(Icons.refresh),
+      label: Text('Retry loading $label'),
+    ),
+  );
 
+  Future<void> _loadTasks() async {
+    if (_taskStatus != _loading) {
+      setState(() {
+        _taskStatus = _loading;
+        _refreshSchedule();
+      });
+    }
+    final List<Task> tasks;
+    try {
+      tasks = await _taskRepository.fetchTasks();
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _tasks.clear();
-        _tasks.addAll(tasks);
+        _taskStatus = _retry('tasks', _loadTasks);
+        _refreshSchedule();
       });
-
-      await _taskReminderService.scheduleRemindersForTasks(tasks);
-    } catch (error) {
-      debugPrint('Error loading tasks: $error');
+      return;
     }
-
-    try {
-      final events = await _eventRepository.fetchEvents();
-
-      if (!mounted) return;
-      setState(() {
-        _events.clear();
-        _events.addAll(events);
-      });
-    } catch (error) {
-      debugPrint('Error loading events: $error');
-    }
-
     if (!mounted) return;
     setState(() {
-      _isLoading = false;
+      // Big Bro is available during startup. A slow initial read may or may
+      // not already include a plan accepted while it was in flight.
+      if (_tasks.isEmpty) {
+        _tasks = tasks;
+      } else {
+        final savedIds = _tasks.map((task) => task.id).toSet();
+        _tasks = [
+          ...tasks.where((task) => !savedIds.contains(task.id)),
+          ..._tasks,
+        ];
+        _sortByDeadline(_tasks);
+      }
+      _taskStatus = null;
+      _refreshSchedule();
     });
+    unawaited(_taskReminderService.scheduleRemindersForTasks(_tasks));
+  }
+
+  Future<void> _loadEvents() async {
+    if (_eventStatus != _loading) {
+      setState(() {
+        _eventStatus = _loading;
+        _refreshSchedule();
+      });
+    }
+    final List<Event> events;
+    try {
+      events = await _eventRepository.fetchEvents();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _eventStatus = _retry('events', _loadEvents);
+        _refreshSchedule();
+      });
+      return;
+    }
+    if (!mounted) return;
+    _eventStatus = null;
+    _saveEvents(events);
+  }
+
+  void _sortByDeadline(List<Task> tasks) {
+    tasks.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+  }
+
+  void _saveTasks(List<Task> tasks, {List<Task>? changed, Task? removed}) {
+    setState(() {
+      _tasks = tasks;
+      _markActivity();
+      _refreshSchedule();
+    });
+    if (_taskStatus == null) {
+      unawaited(
+        _taskReminderService.scheduleRemindersForTasks(
+          _tasks,
+          changed: changed,
+          removed: removed,
+        ),
+      );
+    }
+  }
+
+  void _acceptPlan(List<Task> saved) {
+    final tasks = [..._tasks, ...saved];
+    _sortByDeadline(tasks);
+    _saveTasks(tasks, changed: saved);
+  }
+
+  void _updateTask(Task saved) {
+    final index = _tasks.indexWhere((task) => task.id == saved.id);
+    if (index < 0) return;
+    if (saved.isCompleted) {
+      _removeTask(saved);
+      return;
+    }
+    final tasks = List.of(_tasks)..[index] = saved;
+    _sortByDeadline(tasks);
+    _saveTasks(tasks, changed: [saved]);
+  }
+
+  void _removeTask(Task task) {
+    _saveTasks(_tasks.where((t) => t.id != task.id).toList(), removed: task);
+  }
+
+  void _saveEvents(List<Event> events) {
+    setState(() {
+      _events = events;
+      _refreshSchedule();
+    });
+  }
+
+  void _updateEvent(Event saved, {String? localId}) {
+    final index = _events.indexWhere(
+      (event) => event.id == (localId ?? saved.id),
+    );
+    if (index >= 0) _saveEvents(List.of(_events)..[index] = saved);
   }
 
   Future<void> _addTask(Task task) async {
@@ -139,14 +245,7 @@ class _MyHomePageState extends State<MyHomePage> {
       final savedTask = await _taskRepository.addTask(task);
 
       if (!mounted) return;
-      setState(() {
-        _tasks.add(savedTask);
-      });
-
-      await _taskReminderService.scheduleRemindersForTasks(
-        _tasks,
-        added: savedTask,
-      );
+      _saveTasks([..._tasks, savedTask], changed: [savedTask]);
     } catch (error) {
       debugPrint('Error adding task: $error');
       if (mounted) {
@@ -164,23 +263,13 @@ class _MyHomePageState extends State<MyHomePage> {
       id: 'local-event-${DateTime.now().microsecondsSinceEpoch}',
     );
 
-    setState(() {
-      _events.add(localEvent);
-    });
+    _saveEvents([..._events, localEvent]);
 
     try {
       final savedEvent = await _eventRepository.addEvent(event);
 
       if (!mounted) return;
-      setState(() {
-        final localIndex = _events.indexWhere(
-          (existingEvent) => existingEvent.id == localEvent.id,
-        );
-
-        if (localIndex != -1) {
-          _events[localIndex] = savedEvent;
-        }
-      });
+      _updateEvent(savedEvent, localId: localEvent.id);
     } catch (error) {
       debugPrint('Error adding event: $error');
 
@@ -205,16 +294,7 @@ class _MyHomePageState extends State<MyHomePage> {
       final reward = await _taskRepository.completeTask(task.id!);
 
       if (!mounted) return;
-      setState(() {
-        _tasks.removeWhere((existingTask) => existingTask.id == task.id);
-      });
-
-      await _taskReminderService.scheduleRemindersForTasks(
-        _tasks,
-        removed: task,
-      );
-
-      if (!mounted) return;
+      _removeTask(task);
 
       final completed = reward.task;
       final message = switch (reward.creditsAwarded) {
@@ -250,13 +330,7 @@ class _MyHomePageState extends State<MyHomePage> {
     try {
       await _taskRepository.deleteTask(task.id!);
       if (!mounted) return;
-      setState(() {
-        _tasks.removeWhere((existingTask) => existingTask.id == task.id);
-      });
-      await _taskReminderService.scheduleRemindersForTasks(
-        _tasks,
-        removed: task,
-      );
+      _removeTask(task);
     } catch (error) {
       debugPrint('Error deleting task: $error');
       if (mounted) {
@@ -272,18 +346,14 @@ class _MyHomePageState extends State<MyHomePage> {
   Future<void> _deleteEvent(Event event) async {
     if (event.id == null || event.id!.startsWith('local-event-')) {
       if (!mounted) return;
-      setState(() {
-        _events.remove(event);
-      });
+      _saveEvents(List.of(_events)..remove(event));
       return;
     }
 
     try {
       await _eventRepository.deleteEvent(event.id!);
       if (!mounted) return;
-      setState(() {
-        _events.removeWhere((existingEvent) => existingEvent.id == event.id);
-      });
+      _saveEvents(_events.where((e) => e.id != event.id).toList());
     } catch (error) {
       debugPrint('Error deleting event: $error');
       if (mounted) {
@@ -296,47 +366,82 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
-  bool _insightsStale = false;
-  int _insightVersion = 0;
+  void _checkDay() {
+    final now = DateTime.now();
+    if (DateUtils.isSameDay(_today, now)) return;
+    _today = now;
+    _markActivity();
+    _refreshSchedule();
+  }
+
+  void _refreshSchedule() {
+    for (final index in [0, 1]) {
+      if (_pages[index] != null) {
+        _pages[index] = _page(index);
+      }
+    }
+  }
 
   void _onTapped(int index) {
-    if (index == 4 && _insightsStale) {
-      _insightVersion++;
-      _insightsStale = false;
-    }
+    if (index == _selectedIndex) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _selectedIndex = index;
+      _checkDay();
+      // Keep visited tabs, including scroll positions and unsent drafts.
+      final page = _pages[index];
+      if (page == null ||
+          (page is BroInsightsView &&
+              page.activityVersion != _activityVersion)) {
+        _pages[index] = _page(index);
+      }
     });
+  }
+
+  Widget _page(int index) => switch (index) {
+    0 => ProfileView(
+      taskStatus: _taskStatus,
+      eventStatus: _eventStatus,
+      tasks: _tasks,
+      events: _events,
+      onTaskAdded: _addTask,
+      onEventAdded: _addEvent,
+      onTaskCompleted: _completeTask,
+      onTaskDeleted: _deleteTask,
+      onEventDeleted: _deleteEvent,
+      onTaskUpdated: _updateTask,
+      onEventUpdated: _updateEvent,
+    ),
+    1 => Column(
+      children: [
+        ?_taskStatus,
+        if (_eventStatus != _taskStatus) ?_eventStatus,
+        Expanded(
+          child: CalendarView(
+            tasks: _taskStatus == null ? _tasks : const [],
+            events: _events,
+            onTaskCompleted: _completeTask,
+            onTaskDeleted: _deleteTask,
+            onEventDeleted: _deleteEvent,
+            onTaskUpdated: _updateTask,
+            onEventUpdated: _updateEvent,
+          ),
+        ),
+      ],
+    ),
+    2 => FocusView(onCompleted: () => setState(_markActivity)),
+    3 => BigBroView(onPlanAccepted: _acceptPlan),
+    4 => BroInsightsView(activityVersion: _activityVersion),
+    _ => throw RangeError.index(index, _pages),
+  };
+
+  void _markActivity() {
+    _activityVersion++;
+    if (_selectedIndex == 4) _pages[4] = _page(4);
   }
 
   @override
   Widget build(BuildContext context) {
-    final viewOptions = [
-      ProfileView(
-        tasks: _tasks,
-        events: _events,
-        onTaskAdded: _addTask,
-        onEventAdded: _addEvent,
-        onTaskCompleted: _completeTask,
-        onTaskDeleted: _deleteTask,
-        onEventDeleted: _deleteEvent,
-        onTasksChanged: _loadData,
-        onEventsChanged: _loadData,
-      ),
-      CalendarView(
-        tasks: _tasks,
-        events: _events,
-        onTaskCompleted: _completeTask,
-        onTaskDeleted: _deleteTask,
-        onEventDeleted: _deleteEvent,
-        onTasksChanged: _loadData,
-        onEventsChanged: _loadData,
-      ),
-      FocusView(onCompleted: () => _insightsStale = true),
-      BigBroView(onPlanAccepted: _loadData),
-      BroInsightsView(key: ValueKey(_insightVersion)),
-    ];
-
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: MediaQuery.sizeOf(context).height < 500 ? 56 : null,
@@ -364,13 +469,20 @@ class _MyHomePageState extends State<MyHomePage> {
           ),
         ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              top: false,
-              bottom: false,
-              child: IndexedStack(index: _selectedIndex, children: viewOptions),
-            ),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: [
+            for (var i = 0; i < _pages.length; i++)
+              TickerMode(
+                enabled: i == _selectedIndex,
+                child: _pages[i] ?? const SizedBox.shrink(),
+              ),
+          ],
+        ),
+      ),
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         currentIndex: _selectedIndex,
